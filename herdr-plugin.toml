@@ -6,7 +6,8 @@ description = "Group spaces into projects in the sidebar and see which agents ar
 platforms = ["linux", "macos"]
 
 [[build]]
-command = ["go", "build", "-trimpath", "-ldflags=-s -w", "-o", "herdr-projects", "."]
+# Builds with Go if it can, else downloads the release of this version and checks it.
+command = ["sh", "build.sh"]
 
 [[panes]]
 id = "projects"
