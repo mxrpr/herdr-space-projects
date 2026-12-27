@@ -236,6 +236,8 @@ A mod runs with all your rights, as any program you start. To read the code firs
 
 ### Use the mod
 
+![Animation: in the desktop app, the project web-shop is created, two spaces are dragged onto it, it turns blue and is deleted; its spaces stay open](docs/images/app-demo.gif)
+
 To start, click the folder button next to "Projects", type a name and press `enter`. Then drag your spaces onto the
 project.
 
