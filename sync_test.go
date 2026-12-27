@@ -64,7 +64,7 @@ func head(id, name string, tree treeTokens) string {
 
 // md is the report-metadata call for a space with the given arguments.
 func md(id, args string) string {
-	return "workspace report-metadata " + id + " --source local.projects " + args
+	return "workspace report-metadata " + id + " --source mxrpr.projects " + args
 }
 
 // meta is the call that turns a space without tokens into a heading for

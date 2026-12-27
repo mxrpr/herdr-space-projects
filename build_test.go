@@ -27,7 +27,7 @@ func buildSetup(t *testing.T, goos, arch, goCode string) (plugin, srv, bin strin
 		t.Fatal(err)
 	}
 	writeFile(t, filepath.Join(plugin, "build.sh"), string(script))
-	writeFile(t, filepath.Join(plugin, "herdr-plugin.toml"), "id = \"local.projects\"\nversion = \"9.8.7\"\n")
+	writeFile(t, filepath.Join(plugin, "herdr-plugin.toml"), "id = \"mxrpr.projects\"\nversion = \"9.8.7\"\n")
 	link := func(tool string) bool {
 		real, err := exec.LookPath(tool)
 		if err != nil {
@@ -250,7 +250,7 @@ func TestBuildWithWget(t *testing.T) {
 // A bad manifest version or an unknown os stops before any download.
 func TestBuildRefusesEarly(t *testing.T) {
 	for _, tc := range []struct{ name, os, manifest, stderr string }{
-		{"no version", "Linux", "id = \"local.projects\"\n", "no valid version in herdr-plugin.toml"},
+		{"no version", "Linux", "id = \"mxrpr.projects\"\n", "no valid version in herdr-plugin.toml"},
 		{"path in version", "Linux", "version = \"1.0/../x\"\n", "no valid version in herdr-plugin.toml"},
 		{"unknown os", "FreeBSD", "version = \"9.8.7\"\n", "no ready-built program for FreeBSD"},
 	} {

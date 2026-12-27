@@ -161,7 +161,7 @@ func (f *fakeSocket) moves() []string {
 	return append([]string(nil), f.calls...)
 }
 
-const okReply = `{"id":"local.projects","result":{}}`
+const okReply = `{"id":"mxrpr.projects","result":{}}`
 
 func TestSocketPath(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", "/xdg")
@@ -296,7 +296,7 @@ func TestConfigDirAsksHerdr(t *testing.T) {
 		{":", "", "unusable config folder"}, // empty reply
 		{"echo no such plugin >&2; exit 1", "", "no such plugin"},
 	} {
-		wrapHerdr(t, fakeHerdr(t), fmt.Sprintf(`if [ "$*" = "plugin config-dir local.projects" ]; then %s; exit; fi`, tc.reply))
+		wrapHerdr(t, fakeHerdr(t), fmt.Sprintf(`if [ "$*" = "plugin config-dir mxrpr.projects" ]; then %s; exit; fi`, tc.reply))
 		got, err := configDir()
 		if got != tc.want || (err == nil) != (tc.wantErr == "") || err != nil && !strings.Contains(err.Error(), tc.wantErr) {
 			t.Errorf("%s: got %q, %v", tc.reply, got, err)
@@ -311,7 +311,7 @@ func TestRunOpen(t *testing.T) {
 	if err := run([]string{"open"}, &strings.Builder{}); err != nil {
 		t.Fatal(err)
 	}
-	if got := readFile(t, calls); got != "plugin pane open --plugin local.projects --entrypoint projects\n" {
+	if got := readFile(t, calls); got != "plugin pane open --plugin mxrpr.projects --entrypoint projects\n" {
 		t.Fatalf("calls = %q", got)
 	}
 }

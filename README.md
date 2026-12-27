@@ -120,7 +120,7 @@ sidebar. The plugin cannot set them itself, as they are in your own Herdr config
    [[keys.command]]
    key = "prefix+a"
    type = "plugin_action"
-   command = "local.projects.open"
+   command = "mxrpr.projects.open"
    description = "projects"
    ```
 
@@ -168,7 +168,20 @@ sidebar. The plugin cannot set them itself, as they are in your own Herdr config
 To use the [commands](#command-line) as `herdr-projects`, put the plugin's folder on your `PATH`. The popup and the
 sidebar do not need this.
 
-To remove the plugin, run `herdr plugin uninstall local.projects` (or `herdr plugin unlink local.projects` for a
+**Upgrading from 0.1.0:** the plugin's id changed from `local.projects` to `mxrpr.projects`, and Herdr sees it as a new
+plugin. Copy your projects first, then replace the old one:
+
+```sh
+old="$(herdr plugin config-dir local.projects)"
+new="$(herdr plugin config-dir mxrpr.projects)"
+mkdir -p "$new" && cp -R "$old/." "$new"
+herdr plugin uninstall local.projects    # "unlink" for a clone
+herdr plugin install mxrpr/herdr-mxr-project-plugin
+```
+
+In Herdr's config, change `local.projects.open` to `mxrpr.projects.open`, then run `herdr server reload-config`.
+
+To remove the plugin, run `herdr plugin uninstall mxrpr.projects` (or `herdr plugin unlink mxrpr.projects` for a
 clone), delete the key and the rows from the config, and run `herdr server reload-config`. Without the plugin the
 rows show no space names, so do not keep them.
 
@@ -432,7 +445,7 @@ plain name, without tree signs.
 
 ## Where projects are saved
 
-In `projects.json`, in the folder that `herdr plugin config-dir local.projects` prints:
+In `projects.json`, in the folder that `herdr plugin config-dir mxrpr.projects` prints:
 
 ```json
 [{"name": "web-shop", "color": "blue", "workspaces": ["w2", "w5"]}, {"name": "mobile-app"}]
@@ -456,7 +469,7 @@ that, the plugin copies the list to `projects.json.bak` in the same folder. The 
 copy is replaced, so restore it soon if spaces are gone from their projects:
 
 ```sh
-cd "$(herdr plugin config-dir local.projects)"    # another session: its folder, see the table
+cd "$(herdr plugin config-dir mxrpr.projects)"    # another session: its folder, see the table
 cp projects.json projects.json.broken             # keep the current list too
 cp projects.json.bak projects.json
 herdr-projects sync
@@ -469,13 +482,13 @@ There is no copy of your own changes, so copy the file yourself before you edit 
 Updates started by Herdr run in the background, so their errors show only in the plugin log:
 
 ```sh
-herdr plugin log list --plugin local.projects --limit 10
+herdr plugin log list --plugin mxrpr.projects --limit 10
 ```
 
 | Problem | What to do |
 | --- | --- |
 | The install fails at the build | Without Go, the download needs the network and GitHub. Check the network and try again, or install Go 1.25 or later. A checksum error means the download was broken: install again. |
-| `prefix+a` does nothing | Check the key binding, run `herdr server reload-config`, and check that `herdr plugin list` shows `local.projects` as enabled. |
+| `prefix+a` does nothing | Check the key binding, run `herdr server reload-config`, and check that `herdr plugin list` shows `mxrpr.projects` as enabled. |
 | Herdr warns `unknown event 'workspace.reordered'` | Nothing: it is expected on Herdr 0.7.5 and harmless. |
 | `herdr-projects: command not found` | Put the plugin's folder on your `PATH`, or use the full path. |
 | No project names in the sidebar | Add the rows from [Installation](#steps) and reload the config. |

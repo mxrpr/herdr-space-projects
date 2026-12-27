@@ -19,7 +19,7 @@ only to install a tested change, and swap it in one step, as it may be running:
 ./check.sh && go build -trimpath -ldflags="-s -w" -o herdr-projects.new . && cp -p herdr-projects herdr-projects.prev && mv herdr-projects.new herdr-projects
 herdr plugin link "$PWD"    # only after herdr-plugin.toml changed; doesn't build or run the startup sync
 env -u XDG_CONFIG_HOME -u HERDR_SOCKET_PATH -u HERDR_SESSION -u HERDR_BIN_PATH \
-  HERDR_PLUGIN_CONFIG_DIR="$HOME/.config/herdr/plugins/config/local.projects" ./herdr-projects sync
+  HERDR_PLUGIN_CONFIG_DIR="$HOME/.config/herdr/plugins/config/mxrpr.projects" ./herdr-projects sync
 ```
 
 Build with the same flags as `build.sh`, which the `[[build]]` in `herdr-plugin.toml` runs. Without Go, or if

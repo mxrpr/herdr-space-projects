@@ -16,7 +16,7 @@ import (
 	"time"
 )
 
-const pluginID = "local.projects"
+const pluginID = "mxrpr.projects"
 
 // herdrTimeout bounds every herdr call and socket request. Herdr answers
 // locally in milliseconds, so a call that takes this long is stuck; we fail

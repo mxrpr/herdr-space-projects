@@ -1,6 +1,6 @@
-id = "local.projects"
-name = "Projects"
-version = "0.1.0"
+id = "mxrpr.projects"
+name = "Space Projects"
+version = "0.2.0"
 min_herdr_version = "0.7.5"
 description = "Group spaces into projects in the sidebar and see which agents are working on each."
 platforms = ["linux", "macos"]
