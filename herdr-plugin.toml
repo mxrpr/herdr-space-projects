@@ -1,0 +1,65 @@
+id = "local.projects"
+name = "Projects"
+version = "0.1.0"
+min_herdr_version = "0.7.5"
+description = "Group spaces into projects in the sidebar and see which agents are working on each."
+platforms = ["linux", "macos"]
+
+[[build]]
+command = ["go", "build", "-trimpath", "-ldflags=-s -w", "-o", "herdr-projects", "."]
+
+[[panes]]
+id = "projects"
+title = "Projects"
+placement = "popup"
+width = "70%"
+height = "70%"
+command = ["./herdr-projects", "popup"]
+
+[[actions]]
+id = "open"
+title = "Open projects"
+contexts = ["workspace"]
+command = ["./herdr-projects", "open"]
+
+[[startup]]
+command = ["./herdr-projects", "sync"]
+
+[[events]]
+on = "workspace.created"
+command = ["./herdr-projects", "sync"]
+
+[[events]]
+on = "workspace.closed"
+command = ["./herdr-projects", "sync"]
+
+[[events]]
+on = "workspace.moved"
+command = ["./herdr-projects", "sync"]
+
+# Herdr 0.9 sends this when spaces are reordered; 0.7.5 only warns about an unknown event at link time.
+[[events]]
+on = "workspace.reordered"
+command = ["./herdr-projects", "sync"]
+
+# A space whose last shell exits sends no workspace.closed in herdr 0.7.5.
+[[events]]
+on = "pane.exited"
+command = ["./herdr-projects", "sync"]
+
+# The status signs must follow agents that start, stop, close or move.
+[[events]]
+on = "pane.agent_status_changed"
+command = ["./herdr-projects", "sync"]
+
+[[events]]
+on = "pane.agent_detected"
+command = ["./herdr-projects", "sync"]
+
+[[events]]
+on = "pane.closed"
+command = ["./herdr-projects", "sync"]
+
+[[events]]
+on = "pane.moved"
+command = ["./herdr-projects", "sync"]
