@@ -33,7 +33,8 @@ export default class Projects extends View {
     this.scroll = ScrollHandle.new();
     this.pressed = null; // the space being dragged
     this.over = null; // where it would land: { space: id } or { project: name, null for No project }
-    this.activeAt = -1; // the active space's place among the list's children, -1 when not drawn
+    this.activeAt = -1; // the active space's line in the list, -1 when not drawn
+    this.underHeading = false; // that line shares one list child with the heading above it
   }
 
   button(t, id, glyph, label, action) {
@@ -153,13 +154,20 @@ export default class Projects extends View {
     const flat = groups.flatMap(g => g.spaces);
     const out = [];
     this.activeAt = -1;
+    this.underHeading = false;
     for (const g of groups) {
       const name = g.project?.name ?? null;
       if (list.length) out.push(this.heading(t, list, g, ag));
       if (list.length && this.folded.has(name)) continue;
       g.spaces.forEach((s, k) => {
-        if (s.active) this.activeAt = out.length;
-        out.push(this.space(t, s, k === g.spaces.length - 1, list.length ? name : undefined, flat, ag));
+        let row = this.space(t, s, k === g.spaces.length - 1, list.length ? name : undefined, flat, ag);
+        if (s.active) {
+          this.activeAt = out.length;
+          this.underHeading = k === 0 && list.length > 0;
+          // One child, so that scrolling to the space shows its project's name too.
+          if (this.underHeading) row = v_flex().flex_none().child(out.pop()).child(row);
+        }
+        out.push(row);
       });
     }
     return out;
@@ -168,6 +176,7 @@ export default class Projects extends View {
   rail(t, list, groups) {
     const out = [];
     this.activeAt = -1;
+    this.underHeading = false;
     for (const g of groups) for (const s of g.spaces) {
       if (s.active) this.activeAt = out.length;
       const where = list.length ? `${g.project?.name ?? "No project"} / ${s.name}` : s.name;
@@ -185,7 +194,7 @@ export default class Projects extends View {
   }
 
   reveal() {
-    if (this.activeAt >= 0) this.scroll.scroll_to_item(this.activeAt);
+    if (this.activeAt >= 0) this.scroll.scroll_to_item(this.activeAt - (this.underHeading ? 1 : 0));
   }
 
   render() {
