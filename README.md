@@ -192,63 +192,38 @@ It replaces the Spaces list in the sidebar with your projects.
 
 ### Install the mod
 
-You need the Herdr desktop app (tested with herdr-app 0.1.21 on Linux), `git` and `perl`. No Go and no build. Open the
-app, then run these commands in a terminal. If `herdr-app` is not found, use `~/.local/bin/herdr-app`.
+You need the Herdr desktop app (tested with herdr-app 0.1.21 on Linux), `curl` and `perl`. No Go and no build. Open the
+app, then run this in a terminal:
 
-A mod runs with all your rights, as any program you start, so read its code before you install or update it.
-
-1. Download this repository and copy the mod into the app's folder:
-
-   ```sh
-   git clone https://github.com/mxrpr/herdr-mxr-project-plugin.git
-   cp -r herdr-mxr-project-plugin/app/mods/projects ~/.config/herdr-app/mods/
-   ```
-
-2. Copy the app's `main` layout to a new one named `projects`. The app switches to it. The copy is needed because
-   the app overwrites its own layouts when it starts:
-
-   ```sh
-   herdr-app do layout.clone '{"name":"main","as":"projects"}'
-   ```
-
-3. In that copy, put the mod in place of the Spaces list:
-
-   ```sh
-   perl -0pi -e 's/"mod": "sheet-side",\s*"props": \{\s*"part": "spaces"\s*\}/"mod": "projects"/' ~/.config/herdr-app/layouts/projects.json
-   grep '"mod": "projects"' ~/.config/herdr-app/layouts/projects.json
-   ```
-
-   The second command must print a line. If it prints nothing, the layout has no Spaces list in the expected form (for
-   example, after an app update) and was not changed.
+```sh
+curl -fsSL https://raw.githubusercontent.com/mxrpr/herdr-mxr-project-plugin/main/app/install.sh | sh
+```
 
 The sidebar now says "Projects" instead of "Spaces". There is no restart.
 
-- **You already have a layout of your own**: skip step 2 and use your layout's file in step 3.
+The script copies the mod to `~/.config/herdr-app/mods/projects`. It then makes a copy of the app's `main` layout, named
+`projects`, with the mod in place of the Spaces list, and the app switches to it. The copy is needed because the app
+overwrites its own layouts when it starts. Your other layouts and your list of projects are not changed. If something
+doesn't fit, the script stops and says why.
+
+A mod runs with all your rights, as any program you start. To read the code first, clone this repository and run
+`sh app/install.sh` in it: that installs the version in the clone.
+
+- **Update**: run the same command again. It updates the mod and leaves your layouts alone. The app may be closed.
+- **You already have a layout of your own**: to keep using it, put the mod in it yourself, before or after the install.
+  In its file in `~/.config/herdr-app/layouts`, change the block `"mod": "sheet-side", "props": { "part": "spaces" }` to
+  `"mod": "projects"`. If a layout already has the mod, the script makes no new one.
 - **It still says "Spaces"**: press `ctrl+shift+l` until the `projects` layout shows. If that doesn't help, run
-  `herdr-app status`, which lists errors.
-- **Update the mod**: in the folder where you ran step 1, run:
-
-  ```sh
-  git -C herdr-mxr-project-plugin pull
-  cp -r herdr-mxr-project-plugin/app/mods/projects ~/.config/herdr-app/mods/
-  ```
-
-  Then run `herdr-app status`: `errors` must be empty. If it isn't, go back to the version before the last pull:
-
-  ```sh
-  git -C herdr-mxr-project-plugin restore --source=ORIG_HEAD app/mods/projects
-  cp -r herdr-mxr-project-plugin/app/mods/projects ~/.config/herdr-app/mods/
-  git -C herdr-mxr-project-plugin restore app/mods/projects
-  ```
-
-- **It stops working after an app update**: run `herdr-app status` to see the error, update the mod as above, and if that
-  doesn't help, go back to the `main` layout as below.
-- **Update the layout**: the app never updates your copy, so changes that a new app version makes to `main` don't show
-  in it. To get them, do steps 2 and 3 again with a new name, such as `projects-2`, in both commands. Changes you made
-  to the old copy stay there.
-- **Go back**: press `ctrl+shift+l` until the `main` layout shows. To remove the mod, then delete
-  `~/.config/herdr-app/layouts/projects.json` and `~/.config/herdr-app/mods/projects`. Your project list stays in
-  `~/.config/herdr-app/shared.json`, under `projects.list`, so it is back if you install the mod again.
+  `herdr-app status`, which lists errors (if it is not found, use `~/.local/bin/herdr-app`).
+- **It stops working after an app update**: run `herdr-app status` to see the error, then update the mod. If that doesn't
+  help, go back to the `main` layout as below.
+- **Go back to an older version**: in a clone, check out the older commit and run `sh app/install.sh`.
+- **Get the app's newest layout**: the app never updates your copy, so changes that a new app version makes to `main`
+  don't show in it. To get them, switch to `main` with `ctrl+shift+l`, delete `~/.config/herdr-app/layouts/projects.json`
+  and run the command again. This drops the changes you made to that copy.
+- **Remove**: press `ctrl+shift+l` until the `main` layout shows, then delete `~/.config/herdr-app/layouts/projects.json`
+  and `~/.config/herdr-app/mods/projects`. Your project list stays in `~/.config/herdr-app/shared.json`, under
+  `projects.list`, so it is back if you install the mod again.
 
 ### Use the mod
 
@@ -535,7 +510,7 @@ After a change to `herdr-plugin.toml`, run `herdr plugin link "$PWD"` again. `pl
 ### Release
 
 An install without Go downloads the program of the version in `herdr-plugin.toml` on `main`. So `main` must never
-have a version without its release. A change only in `app/` needs no new version or tag, as users copy the mod from
+have a version without its release. A change only in `app/` needs no new version or tag, as users install the mod from
 `main`. For any other release, push the tag first and `main` last:
 
 1. Raise `version` in `herdr-plugin.toml` and commit.

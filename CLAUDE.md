@@ -162,11 +162,14 @@ plugins. It shares no code or data with the Go program; a change to names, color
 The app's API is in `~/.config/herdr-app/AGENTS.md` and `herdr.d.ts`.
 
 - **`model.js`**: all logic, with no app imports, so `app/model.test.mjs` can test it with node. Tests stay outside
-  `mods/`, as users copy that folder.
+  `mods/`, as users get that folder.
 - **`menus.js`**: `commit` (the only way to change the list), the menus and the new project dialog. These run in overlay
   copies of the mod, so they read the list again when they act.
 - **`main.js`**: the sidebar. `app/view.test.mjs` tests it and the menus with stubs of the app's modules, which can't find a
   wrong app call, layout or focus.
+- **`app/install.sh`**: installs or updates the mod, from the clone it is in or from GitHub's `main` when run through a pipe.
+  It checks everything before it changes anything, and never touches a layout that exists. `app/install.test.mjs` runs it
+  with a fake app.
 
 `herdr-app check app/mods/projects` loads the mod once and reports errors. It writes `gpui-kit.d.ts` and `jsconfig.json`
 there: delete them, or users would copy them. It doesn't test layout or clicks. For that, open a separate app, never

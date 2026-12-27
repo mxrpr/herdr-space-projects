@@ -171,7 +171,7 @@ a space on its own. It differs in this:
   can differ from the sidebar after a change made elsewhere and with spaces of several machines.
 - The list scrolls to the active space when another space becomes active, when it shows again after a fold, or when the
   sidebar gets narrow or wide, but not when only its line moves.
-- The user installs it by copying the folder and changing one block of a copy of the app's `main` layout.
+- The user installs it with `app/install.sh`, which copies the folder and changes one block of a copy of the app's `main` layout.
 
 Left out of the mod: a popup, a command line, nested git worktrees, a space's own color, reconnecting machines.
 
