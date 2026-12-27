@@ -5,15 +5,18 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strings"
+	"unicode"
 )
 
-// syncSidebar orders herdr's space list by project and puts the project's
+// syncSidebar orders herdr's space list by project, puts the project's
 // color token and status sign on the first space of each group, and the
-// item token on the others. It sends
+// tree tokens on every space. It sends
 // only calls that change something, so the sync started by its own workspace.moved events does
 // nothing and the chain ends. It never closes, renames, creates or focuses
 // a space. Without projects all spaces form one group in their current
-// order, so nothing moves and every token is cleared.
+// order, so nothing moves and every token is cleared but the name line,
+// which keeps the plain label.
 func syncSidebar(dir string) error {
 	// Syncs overlap (each of our moves fires another one). The lock makes
 	// them run one after the other, each reading the state after taking it.
@@ -166,17 +169,62 @@ func longestRun(want []Workspace, pos map[string]int) []bool {
 // statusSigns are the heading's status tokens, in precedence order; the
 // last one, with no status, is shown when nothing is working or blocked
 // (finished, stopped, unknown or no agent). Unlike statusRank, working beats
-// blocked: a working agent means the project is active.
+// blocked: a working agent means the project is active. treeSigns shows
+// the same signs, but for one space's status.
 var statusSigns = []struct{ token, sign, status string }{
 	{"project_working", "●", "working"},
 	{"project_blocked", "!", "blocked"},
 	{"project_done", "✓", ""},
 }
 
-// itemToken, holding "│", is on every space of a group but the first. Herdr
-// indents every line of a space except its first; with this line first,
-// the space's name is indented under its heading like the heading's own.
-const itemToken = "project_item"
+// treeToken, the space's whole name line, and lineToken, before its
+// branch, draw a group's spaces as a tree under the project name.
+const treeToken, lineToken = "project_tree", "project_line"
+
+// blank is U+2800, the braille blank: herdr trims whitespace from token
+// values but not this, so it can keep a column.
+const blank = "\u2800"
+
+// treeSigns returns the tree tokens of w, space k of n in a group. The name
+// line is drawn in one token, as herdr puts a " · " between tokens: the
+// branch, a connector for w's agents (Workspace.Status, so blocked wins over
+// working in one space), and the label. Herdr indents every line of a space but
+// its first. The first space's first line is the project name, so herdr
+// indents its name line; the others start with the name line, so their tree
+// brings the indent itself.
+func treeSigns(w Workspace, k, n int) (tree, line string) {
+	branch, line := "├", "│"
+	if k == n-1 {
+		branch, line = "└", blank // the branch keeps its column
+	}
+	connector := "─"
+	for _, s := range statusSigns[:len(statusSigns)-1] {
+		if w.Status == s.status {
+			connector = s.sign
+		}
+	}
+	tree = branch + connector + " " + w.Label
+	if k > 0 {
+		tree = blank + blank + tree
+	}
+	return tokenValue(tree), line
+}
+
+// tokenValue is s as herdr stores a token value: trimmed, without control
+// characters, at most maxNameLen characters, trimmed again. Sync compares
+// it with what herdr has, so a long or odd label is not sent on every sync.
+func tokenValue(s string) string {
+	s = strings.Map(func(r rune) rune {
+		if unicode.IsControl(r) {
+			return -1
+		}
+		return r
+	}, strings.TrimSpace(s))
+	if r := []rune(s); len(r) > maxNameLen {
+		s = string(r[:maxNameLen])
+	}
+	return strings.TrimSpace(s)
+}
 
 // pluginTokens are all tokens sync sets; any other token is not ours.
 var pluginTokens = func() []string {
@@ -187,7 +235,7 @@ var pluginTokens = func() []string {
 	for _, s := range statusSigns {
 		tokens = append(tokens, s.token)
 	}
-	return append(tokens, itemToken)
+	return append(tokens, treeToken, lineToken)
 }()
 
 // statusSign returns the status token and sign of a group; every group
@@ -215,24 +263,29 @@ func statusSign(g Group, agents []herdrAgent) (token, sign string) {
 
 // setHeadings gives the first space of each group the token of the group's
 // color, holding the group's name, and the group's status sign, and every
-// other space the item token; every other plugin token is cleared on a
-// space. Without projects all are cleared. Tokens not in pluginTokens are not ours
-// and stay. A space gets one call, and only when its tokens differ; a
-// failing space does not stop the others, but a timeout does: herdr is
-// stuck, and each further call would wait herdrTimeout too.
+// space the tree tokens; every other plugin token is cleared on a space.
+// Without projects each space keeps only its label in treeToken. Tokens not
+// in pluginTokens are not ours and stay. A space gets one call, and only
+// when its tokens differ; a failing space does not stop the others, but a
+// timeout does: herdr is stuck, and each further call would wait
+// herdrTimeout too.
 func setHeadings(groups []Group, agents []herdrAgent, hasProjects bool) []error {
 	var errs []error
 	for _, g := range groups {
 		for k, w := range g.Workspaces {
 			want := map[string]string{}
 			switch {
-			case !hasProjects:
-			case k == 0:
-				want[g.Color().token] = g.Name()
-				token, sign := statusSign(g, agents)
-				want[token] = sign
-			default:
-				want[itemToken] = "│"
+			case hasProjects:
+				if k == 0 {
+					want[g.Color().token] = g.Name()
+					token, sign := statusSign(g, agents)
+					want[token] = sign
+				}
+				want[treeToken], want[lineToken] = treeSigns(w, k, len(g.Workspaces))
+			case tokenValue(w.Label) != "":
+				// The user's row 2 holds only treeToken, so it keeps the name.
+				// Herdr clears a token set to "", so an empty label is left out.
+				want[treeToken] = tokenValue(w.Label)
 			}
 			var args []string
 			for _, token := range pluginTokens {

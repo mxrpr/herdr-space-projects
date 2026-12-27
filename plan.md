@@ -53,11 +53,30 @@ A second `ctrl+c` closes at once. Notices and errors wrap over several lines.
 
 - Order the spaces by project, in saved project order, then "No project". Keep the current relative order inside a group.
 - The first space of each group carries the token of its color (the group's name, see Colors) and its status sign
-  (see Status sign); every other space carries only `project_item` (`│`), a line above its name. Herdr indents every line of a space
-  but the first, so this lines its name up with the heading space's name.
-  With no projects saved, clear all tokens and do not reorder.
-- The user's config shows them in the first row of `rows` under `[ui.sidebar.spaces]`: the three sign tokens, the
-  nine color tokens, then `project_item` (README has the example).
+  (see Status sign). Every space of a group (also "No project") carries two tree tokens:
+  - `project_tree`, the whole name line: `├`, or `└` on the last space, then a connector, a space and the space's
+    label: `├● storefront`, `└─ admin-panel`. The connector is `●` when the space's agent works, `!` when it waits for
+    the user, else `─`; it follows `Workspace.Status`, so in one space blocked wins over working (as in the popup).
+    It is one token because Herdr puts ` · ` between tokens. It replaces Herdr's `workspace` and `state_icon`, so
+    the space's own state icon is not shown, and the active space is shown only by Herdr's background, not bold.
+    On every space but the first it starts with two U+2800 (braille blank). Herdr indents every line of a space but
+    the first; the first space's first line is the project name, the others start with their name, so their tree
+    brings the indent itself. Herdr trims whitespace from token values, but U+2800 is not whitespace.
+    The value is made as Herdr stores it (trimmed, no control characters, at most 80 characters, trimmed again),
+    so a long label is not sent again on every sync. Herdr changes an automatic name (from the folder of the first
+    pane) without an event; the sidebar then follows at the next sync.
+  - `project_line`, before the branch: `│`, or one U+2800 on the last space, so its branch keeps its column. A space
+    without a branch still shows it. Herdr indents the spaces of a git worktree group further, so their tree lines
+    do not line up, and Herdr would name such a space by its branch, but the token holds its label.
+
+  A group with one space gets `└` and U+2800. With no projects saved, do not reorder, clear all tokens but
+  `project_tree`, and set that to the plain label, so the name still shows (an empty label gets no token, as Herdr
+  clears a token set to an empty value). Before the first sync, on a new space until its sync, and after the
+  plugin is removed, a space has no `project_tree` and so no name line. The same goes for a new space, or every
+  space after a Herdr restart, while sync fails (such as on a broken `projects.json`).
+- The user's config shows them under `[ui.sidebar.spaces]` (README has the example): row 1 holds the nine color
+  tokens, then the three sign tokens; row 2 holds only `project_tree`, row 3 starts with `project_line`. Rows from
+  an earlier version (with `project_item`, or `state_icon` and `workspace` in row 2) must be replaced.
 - Moving has no CLI command in 0.7.5, so it uses the socket method `workspace.move` (`workspace_id`, `insert_index`).
   Tokens use `herdr workspace report-metadata`.
 - Move as few spaces as possible: the longest run already in order stays.
@@ -68,6 +87,7 @@ A second `ctrl+c` closes at once. Notices and errors wrap over several lines.
 - Drop saved ids whose space is closed, so an id Herdr reuses later does not land in a project.
   An empty space list from Herdr drops nothing. Before ids are dropped, the file is copied to `projects.json.bak`.
 - Runs at startup (tokens are lost on restart), on `workspace.created`, `workspace.closed`, `workspace.moved`,
+  `workspace.renamed` (the name line is ours),
   `workspace.reordered` (Herdr 0.9 sends it; 0.7.5 only warns about it when linking),
   `pane.exited` (a space whose last shell exits sends no `workspace.closed`), the agent events of Status sign,
   and after create, color, delete, move and reordering projects. After those a sync failure is only a warning: the change is already saved.

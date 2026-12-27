@@ -68,7 +68,7 @@ key), and the startup and events that run `sync`. `open` only asks Herdr to open
 - **`projects.go`**: `Workspace`, `Group`, `groupWorkspaces`, `summary`, `loadGroups`, and the actions:
   `createProject`, `colorProject`, `shiftProjectAndSync`, `deleteProject`, `moveSpace`. An action returns a
   message for the user.
-- **`sync.go`**: `syncSidebar`, `syncCommand` (the `sync` command), `syncLocked` (their shared work), `reorder`, `setHeadings`, `statusSign`, `withSync`.
+- **`sync.go`**: `syncSidebar`, `syncCommand` (the `sync` command), `syncLocked` (their shared work), `reorder`, `setHeadings`, `treeSigns`, `statusSign`, `withSync`.
 - **`popup.go`**: the Bubble Tea model.
 
 ### Store
@@ -111,10 +111,15 @@ separators (`checkNewName`); a saved one with them still loads.
 6. `setHeadings`: for each space, compare the tokens it has with the ones it should have, and send at most
    one `report-metadata` with the difference. It goes on after a failure, but stops after a timeout. Tokens not in `pluginTokens` belong to others.
 
-A heading has one color token (value: the name) and one sign token. Every other space of a group has only
-`project_item` (`│`): Herdr indents all lines of a space but the first, so without a first line of its own the
-space's name would stand further left than the heading space's name. With no projects saved, all our tokens
-are cleared and nothing moves.
+A heading has one color token (value: the name) and one sign token. Every space of a group has `project_tree`,
+its whole name line (`├`, `└` on the last, then `●`/`!`/`─` from `Workspace.Status`, a space and the label), and
+`project_line` (`│`, a U+2800 on the last) before its branch (`treeSigns`). The name line is one token because
+Herdr puts ` · ` between tokens; the user's row 2 holds only it. Herdr indents all lines of a space but the first;
+only the heading has a line (the name) above its own name, so on every other space the tree starts with two
+U+2800, which Herdr does not trim as it does spaces. `tokenValue` makes the value as Herdr stores it (trim, drop
+control characters, 80 characters, trim), or every sync would send a long label again. With no projects saved,
+nothing moves and all our tokens are cleared but `project_tree`, which holds the plain label (none for an empty
+label: Herdr clears a token set to "").
 
 There are two status rules, on purpose:
 
@@ -152,9 +157,10 @@ that answers with a message. Never call Herdr or the store directly from `Update
   `updateProjects` and returns `withSync(dir, msg)`; a key in `handleKey` that runs the wrapper through `act`; if wanted, a command in `run` and `usage`. Add it to the footer and both docs.
 - **A color**: a line in `palette`, the token in the config example in `README.md`, the color tables and the color
   list under "Command line" in `README.md`, the color table in `plan.md`, the token counts ("nine" in `plan.md`,
-  "13 are used" below), the list in `TestStoreColors` and `TestMainExitCodes`, and the user's own `config.toml`.
+  "12 are used" and "ours are 14" below), the list in `TestStoreColors` and `TestMainExitCodes`, and the user's own `config.toml`.
   The usage text reads `palette` itself. `TestPaletteTokens` checks herdr's limit of 16.
-- **A sign**: a line in `statusSigns`, before the last one, which is the fallback. Same docs and config.
+- **A sign**: a line in `statusSigns`, before the last one, which is the fallback; `treeSigns` then uses it as a
+  connector too. Same docs and config.
 - **An event**: an `[[events]]` entry in `herdr-plugin.toml`, then link again. Herdr accepts only some event
   names, and `workspace.metadata_updated` is not one of them.
 
@@ -180,9 +186,13 @@ unknown event when the plugin is linked.
 - Moving a space exists only on the socket: `workspace.move` with `workspace_id` and `insert_index`.
 - A token's color comes from the user's `config.toml`, never from its value. So each color and each sign
   is its own token; a new one needs a line in the user's config too (see README.md). Max 16 tokens
-  per row, and colors, signs and `project_item` share one row: 13 are used. `TestPaletteTokens` checks the limit.
+  per row, and colors and signs share one row: 12 are used. One `report-metadata` call takes at most 16
+  tokens; ours are 14. `TestPaletteTokens` checks the limit.
 - Tokens are lost when Herdr restarts; the startup sync restores them.
 - A space whose last shell exits sends `pane.exited` but no `workspace.closed`.
+- `workspace.renamed` comes from a rename (Herdr's own UI, CLI or socket), not from `report-metadata`, whose
+  `workspace.metadata_updated` reaches no plugin, so the hook cannot loop. An automatic name (from the first pane's
+  folder) changes with no event at all.
 
 ## Tests
 

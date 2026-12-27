@@ -37,6 +37,11 @@ command = ["./herdr-projects", "sync"]
 on = "workspace.moved"
 command = ["./herdr-projects", "sync"]
 
+# The sidebar shows the space's name from our project_tree token.
+[[events]]
+on = "workspace.renamed"
+command = ["./herdr-projects", "sync"]
+
 # Herdr 0.9 sends this when spaces are reordered; 0.7.5 only warns about an unknown event at link time.
 [[events]]
 on = "workspace.reordered"

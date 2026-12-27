@@ -30,13 +30,37 @@ func sp(id, tokens string) string {
 	return fmt.Sprintf(`{"workspace_id":%q,"label":%q,"tokens":{%s}}`, id, "label-"+id, tokens)
 }
 
-// item is the token of a space that is not the first of its group; asItem
-// is such a space, and toItem the call that gives a space without tokens it.
-const item = `"project_item":"│"`
+// treeTokens are the tree tokens sync gives a space with no agent: tree,
+// before the space's label, and line. json and args give them for space id,
+// as JSON in herdr's list and as the arguments of a call. JSON decodes
+// \u2800 itself; a call needs the character.
+type treeTokens struct{ tree, line string }
 
-func asItem(id string) string { return sp(id, item) }
+func (tt treeTokens) json(id string) string {
+	return fmt.Sprintf(`"project_tree":"%slabel-%s","project_line":"%s"`, tt.tree, id, tt.line)
+}
 
-func toItem(id string) string { return md(id, "--token project_item=│") }
+func (tt treeTokens) args(id string) string {
+	return "--token project_tree=" + tt.tree + "label-" + id + " --token project_line=" + tt.line
+}
+
+var (
+	treeFirst = treeTokens{"├─ ", "│"}
+	treeMid   = treeTokens{"\u2800\u2800├─ ", "│"}
+	treeLast  = treeTokens{"\u2800\u2800└─ ", "\u2800"}
+	treeOnly  = treeTokens{"└─ ", "\u2800"}
+)
+
+// asTree is a space with only tree tokens, and toTree the call that gives
+// them to a space without tokens.
+func asTree(id string, tree treeTokens) string { return sp(id, tree.json(id)) }
+
+func toTree(id string, tree treeTokens) string { return md(id, tree.args(id)) }
+
+// head is a heading as sync leaves it with the done sign.
+func head(id, name string, tree treeTokens) string {
+	return sp(id, fmt.Sprintf(`"project":%q,"project_done":"✓",%s`, name, tree.json(id)))
+}
 
 // md is the report-metadata call for a space with the given arguments.
 func md(id, args string) string {
@@ -44,12 +68,9 @@ func md(id, args string) string {
 }
 
 // meta is the call that turns a space without tokens into a heading for
-// token with the done sign, or ("" token) clears a heading made by space.
-func meta(id, token string) string {
-	if token == "" {
-		return md(id, "--clear-token project --clear-token project_done")
-	}
-	return md(id, "--token project="+token+" --token project_done=✓")
+// token with the done sign and the given tree.
+func meta(id, token string, tree treeTokens) string {
+	return md(id, "--token project="+token+" --token project_done=✓ "+tree.args(id))
 }
 
 // syncSetup starts a socket, fakes herdr with the given spaces and saves
@@ -105,19 +126,20 @@ func TestSyncMixedLayout(t *testing.T) {
 		"workspace.move w3 5",
 	})
 	check(t, "tokens", metadataCalls(t, fake), []string{
-		meta("w2", "app"),
-		md("w5", "--clear-token project --clear-token project_done --token project_item=│"), // no longer the heading
-		meta("w4", "web"),
-		md("w1", "--token project=No project"), // w1 had app's heading, done sign included
-		toItem("w3"),
-		toItem("w6"),
+		meta("w2", "app", treeFirst),
+		md("w5", "--clear-token project --clear-token project_done "+treeLast.args("w5")), // no longer the heading
+		meta("w4", "web", treeOnly),
+		md("w1", "--token project=No project "+treeFirst.args("w1")), // w1 had app's heading, done sign included
+		toTree("w3", treeMid),
+		toTree("w6", treeLast),
 	})
 }
 
 func TestSyncSecondRunSendsNothing(t *testing.T) {
 	// The layout the mixed sync leaves behind.
 	config, fake, sock := syncSetup(t, mixedProjects,
-		spaces(space("w2", "app"), asItem("w5"), space("w4", "web"), space("w1", "No project"), asItem("w3"), asItem("w6")))
+		spaces(head("w2", "app", treeFirst), asTree("w5", treeLast), head("w4", "web", treeOnly),
+			head("w1", "No project", treeFirst), asTree("w3", treeMid), asTree("w6", treeLast)))
 	if err := syncSidebar(config); err != nil {
 		t.Fatal(err)
 	}
@@ -125,15 +147,28 @@ func TestSyncSecondRunSendsNothing(t *testing.T) {
 	check(t, "tokens", metadataCalls(t, fake), nil)
 }
 
-func TestSyncHeadingClosed(t *testing.T) {
-	// w2, the heading of app, was closed: w5 becomes the heading.
-	config, fake, sock := syncSetup(t, mixedProjects,
-		spaces(asItem("w5"), space("w4", "web"), space("w1", "No project"), asItem("w3"), asItem("w6")))
+// A new space at the end of a group: the former last becomes a middle one.
+func TestSyncTreeSpaceAdded(t *testing.T) {
+	config, fake, sock := syncSetup(t, `[{"name":"app","workspaces":["w1","w2","w3"]}]`,
+		spaces(head("w1", "app", treeFirst), asTree("w2", treeLast), sp("w3", ``)))
 	if err := syncSidebar(config); err != nil {
 		t.Fatal(err)
 	}
 	check(t, "moves", sock.moves(), nil)
-	check(t, "tokens", metadataCalls(t, fake), []string{md("w5", "--token project=app --token project_done=✓ --clear-token project_item")})
+	check(t, "tokens", metadataCalls(t, fake), []string{toTree("w2", treeMid), toTree("w3", treeLast)})
+}
+
+func TestSyncHeadingClosed(t *testing.T) {
+	// w2, the heading of app, was closed: w5 becomes the heading, and the
+	// only space, so its line stays blank.
+	config, fake, sock := syncSetup(t, mixedProjects,
+		spaces(asTree("w5", treeLast), head("w4", "web", treeOnly), head("w1", "No project", treeFirst),
+			asTree("w3", treeMid), asTree("w6", treeLast)))
+	if err := syncSidebar(config); err != nil {
+		t.Fatal(err)
+	}
+	check(t, "moves", sock.moves(), nil)
+	check(t, "tokens", metadataCalls(t, fake), []string{md("w5", "--token project=app --token project_done=✓ --token project_tree=└─ label-w5")})
 	if got := saved(t, config); got != "app:w5\nweb:w4" {
 		t.Fatalf("closed id kept:\n%s", got)
 	}
@@ -151,20 +186,77 @@ func TestSyncEmptyListDropsNothing(t *testing.T) {
 	check(t, "tokens", metadataCalls(t, fake), nil)
 }
 
-func TestSyncWithoutProjectsOnlyClearsTokens(t *testing.T) {
+// Without projects only the plain label stays, as the user's row 2 holds
+// only project_tree. An empty label has no token: herdr clears it anyway.
+func TestSyncWithoutProjectsKeepsOnlyNames(t *testing.T) {
 	for name, projects := range map[string]string{"missing file": "", "empty list": "[]"} {
 		t.Run(name, func(t *testing.T) {
 			config, fake, sock := syncSetup(t, projects,
-				spaces(space("w1", "app"), space("w2", ""), space("w3", "web")))
+				spaces(space("w1", "app"), asTree("w2", treeMid), space("w3", "web"), sp("w4", `"project_tree":"label-w4"`),
+					`{"workspace_id":"w5","label":" "}`, `{"workspace_id":"w6","label":"","tokens":{"project_tree":"x"}}`))
 			if err := syncSidebar(config); err != nil {
 				t.Fatal(err)
 			}
 			check(t, "moves", sock.moves(), nil)
-			check(t, "tokens", metadataCalls(t, fake), []string{meta("w1", ""), meta("w3", "")})
+			check(t, "tokens", metadataCalls(t, fake), []string{
+				md("w1", "--clear-token project --clear-token project_done --token project_tree=label-w1"),
+				md("w2", "--token project_tree=label-w2 --clear-token project_line"),
+				md("w3", "--clear-token project --clear-token project_done --token project_tree=label-w3"),
+				md("w6", "--clear-token project_tree"),
+			})
 			if got := readFile(t, filepath.Join(config, storeFile)); got != projects {
 				t.Fatalf("file changed to %q", got)
 			}
 		})
+	}
+}
+
+// The name line holds the label as herdr stores it.
+func TestSyncNameLine(t *testing.T) {
+	long := strings.Repeat("ä", 90)
+	for _, tc := range []struct {
+		name, list string
+		want       []string
+	}{
+		{"label starting with =", spaces(`{"workspace_id":"w1","label":"===docs==="}`, asTree("w2", treeLast)),
+			[]string{md("w1", "--token project=app --token project_done=✓ --token project_tree=├─ ===docs=== --token project_line=│")}},
+		{"renamed label is one update",
+			spaces(`{"workspace_id":"w1","label":"new","tokens":{"project":"app","project_done":"✓","project_tree":"├─ old","project_line":"│"}}`,
+				asTree("w2", treeLast)),
+			[]string{md("w1", "--token project_tree=├─ new")}},
+		{"long label is cut to 80 characters", spaces(`{"workspace_id":"w1","label":"`+long+`"}`, asTree("w2", treeLast)),
+			[]string{md("w1", "--token project=app --token project_done=✓ --token project_tree=├─ "+strings.Repeat("ä", 77)+" --token project_line=│")}},
+		{"long label, second sync sends nothing",
+			spaces(`{"workspace_id":"w1","label":"`+long+`","tokens":{"project":"app","project_done":"✓","project_tree":"├─ `+strings.Repeat("ä", 77)+`","project_line":"│"}}`,
+				asTree("w2", treeLast)),
+			nil},
+		{"empty label", spaces(head("w1", "app", treeFirst), `{"workspace_id":"w2","label":""}`),
+			[]string{md("w2", "--token project_tree=\u2800\u2800└─ --token project_line=\u2800")}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			config, fake, sock := syncSetup(t, `[{"name":"app","workspaces":["w1","w2"]}]`, tc.list)
+			if err := syncSidebar(config); err != nil {
+				t.Fatal(err)
+			}
+			check(t, "moves", sock.moves(), nil)
+			check(t, "tokens", metadataCalls(t, fake), tc.want)
+		})
+	}
+}
+
+func TestTokenValue(t *testing.T) {
+	for in, want := range map[string]string{
+		"  name  ":                      "name",
+		"a\tb\x1b[2Jc\u0085":            "ab[2Jc",
+		"\u2800\u2800└─ x":              "\u2800\u2800└─ x",
+		strings.Repeat("x", 79) + " yz": strings.Repeat("x", 79),
+		"  " + strings.Repeat("x", 80):  strings.Repeat("x", 80),
+		strings.Repeat("é", 81):         strings.Repeat("é", 80),
+		" \t ":                          "",
+	} {
+		if got := tokenValue(in); got != want {
+			t.Errorf("tokenValue(%q) = %q, want %q", in, got, want)
+		}
 	}
 }
 
@@ -177,7 +269,7 @@ func TestSyncSocketError(t *testing.T) {
 		t.Fatalf("err = %v, want the move error", err)
 	}
 	// The headings do not depend on the moves, so they are still set.
-	check(t, "tokens", metadataCalls(t, fake), []string{meta("w2", "app"), toItem("w5"), meta("w4", "web"), meta("w1", "No project")})
+	check(t, "tokens", metadataCalls(t, fake), []string{meta("w2", "app", treeFirst), toTree("w5", treeLast), meta("w4", "web", treeOnly), meta("w1", "No project", treeOnly)})
 }
 
 func TestSyncMetadataErrorDoesNotStopOthers(t *testing.T) {
@@ -213,7 +305,7 @@ func TestCommandsSync(t *testing.T) {
 		t.Fatalf("move: %q", got)
 	}
 	check(t, "moves after move", sock.moves(), []string{"workspace.move w1 2"})
-	check(t, "tokens after move", metadataCalls(t, fake), []string{meta("w2", "app"), meta("w1", "No project")})
+	check(t, "tokens after move", metadataCalls(t, fake), []string{meta("w2", "app", treeOnly), meta("w1", "No project", treeOnly)})
 
 	if got := runOK("create", " web "); got != "Created project \"web\". Add spaces with move.\n" {
 		t.Fatalf("create: %q", got)
@@ -267,7 +359,7 @@ func TestDeleteKeepsSpaces(t *testing.T) {
 	}
 	// w1 goes after web's space, as the first of "No project".
 	check(t, "moves", sock.moves(), []string{"workspace.move w1 2"})
-	check(t, "tokens", metadataCalls(t, fake), []string{md("w1", "--token project=No project")})
+	check(t, "tokens", metadataCalls(t, fake), []string{toTree("w2", treeOnly), md("w1", "--token project=No project "+treeOnly.args("w1"))})
 }
 
 // The change is saved first, so a failing sync is only a warning.
@@ -320,7 +412,7 @@ func TestSyncWaitsForLockThenReadsState(t *testing.T) {
 		t.Fatal(err)
 	}
 	check(t, "moves", sock.moves(), []string{"workspace.move w1 2"})
-	check(t, "tokens", metadataCalls(t, fake), []string{meta("w2", "app"), md("w1", "--token project=No project")})
+	check(t, "tokens", metadataCalls(t, fake), []string{meta("w2", "app", treeOnly), md("w1", "--token project=No project "+treeOnly.args("w1"))})
 }
 
 func TestSyncColors(t *testing.T) {
@@ -331,21 +423,23 @@ func TestSyncColors(t *testing.T) {
 	}{
 		{"sets the color token", red,
 			spaces(sp("w1", ``), sp("w2", ``), sp("w3", ``)),
-			[]string{md("w1", "--token project_red=app --token project_done=✓"), toItem("w2"), md("w3", "--token project=No project --token project_done=✓")}},
+			[]string{md("w1", "--token project_red=app --token project_done=✓ "+treeFirst.args("w1")), toTree("w2", treeLast),
+				md("w3", "--token project=No project --token project_done=✓ "+treeOnly.args("w3"))}},
 		// The color changed from default to red: one call swaps the tokens,
 		// and the token that is not ours stays.
 		{"swaps the token in one call", red,
-			spaces(sp("w1", `"project":"app","project_done":"✓","other":"x"`), asItem("w2"), sp("w3", `"project":"No project","project_done":"✓"`)),
+			spaces(sp("w1", `"project":"app","project_done":"✓","other":"x",`+treeFirst.json("w1")), asTree("w2", treeLast), head("w3", "No project", treeOnly)),
 			[]string{md("w1", "--clear-token project --token project_red=app")}},
 		{"back to default", `[{"name":"app","workspaces":["w1","w2"]}]`,
-			spaces(sp("w1", `"project_red":"app","project_done":"✓"`), asItem("w2"), sp("w3", `"project":"No project","project_done":"✓"`)),
+			spaces(sp("w1", `"project_red":"app","project_done":"✓",`+treeFirst.json("w1")), asTree("w2", treeLast), head("w3", "No project", treeOnly)),
 			[]string{md("w1", "--token project=app --clear-token project_red")}},
 		// w2 is now first of app: the heading passes from w1 to w2.
 		{"heading passes to another space", red,
-			spaces(sp("w2", ``), sp("w1", `"project_red":"app","project_done":"✓"`), sp("w3", `"project":"No project","project_done":"✓"`)),
-			[]string{md("w2", "--token project_red=app --token project_done=✓"), md("w1", "--clear-token project_red --clear-token project_done --token project_item=│")}},
+			spaces(sp("w2", ``), sp("w1", `"project_red":"app","project_done":"✓",`+treeFirst.json("w1")), head("w3", "No project", treeOnly)),
+			[]string{md("w2", "--token project_red=app --token project_done=✓ "+treeFirst.args("w2")),
+				md("w1", "--clear-token project_red --clear-token project_done "+treeLast.args("w1"))}},
 		{"second sync sends nothing", red,
-			spaces(sp("w1", `"project_red":"app","project_done":"✓","other":"x"`), asItem("w2"), sp("w3", `"project":"No project","project_done":"✓"`)),
+			spaces(sp("w1", `"project_red":"app","project_done":"✓","other":"x",`+treeFirst.json("w1")), asTree("w2", treeLast), head("w3", "No project", treeOnly)),
 			nil},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -392,30 +486,44 @@ func TestSyncStatusSigns(t *testing.T) {
 		{"sets the signs", app,
 			spaces(sp("w1", ``), sp("w2", ``), sp("w3", ``)),
 			`{"workspace_id":"w2","agent_status":"working"},{"workspace_id":"w3","agent_status":"blocked"}`,
-			[]string{md("w1", "--token project=app --token project_working=●"), toItem("w2"),
-				md("w3", "--token project=No project --token project_blocked=!")}},
+			[]string{md("w1", "--token project=app --token project_working=● "+treeFirst.args("w1")),
+				md("w2", "--token project_tree=\u2800\u2800└● label-w2 --token project_line=\u2800"),
+				md("w3", "--token project=No project --token project_blocked=! --token project_tree=└! label-w3 --token project_line=\u2800")}},
+		// Each space has its own connector; blocked wins over working in one space.
+		{"connector per space", `[{"name":"app","workspaces":["w1","w2","w3"]}]`,
+			spaces(head("w1", "app", treeFirst), asTree("w2", treeMid), asTree("w3", treeLast)),
+			`{"workspace_id":"w1","agent_status":"working"},{"workspace_id":"w2","agent_status":"working"},{"workspace_id":"w2","agent_status":"blocked"},{"workspace_id":"w3","agent_status":"done"}`,
+			[]string{md("w1", "--token project_working=● --clear-token project_done --token project_tree=├● label-w1"),
+				md("w2", "--token project_tree=\u2800\u2800├! label-w2")}},
+		{"connector back to the line", app,
+			spaces(sp("w1", `"project":"app","project_working":"●",`+treeFirst.json("w1")), sp("w2", `"project_tree":"\u2800\u2800└● label-w2","project_line":"\u2800"`),
+				head("w3", "No project", treeOnly)),
+			`{"workspace_id":"w2","agent_status":"idle"},{"workspace_id":"w1","agent_status":"working"}`,
+			[]string{md("w1", "--token project_tree=├● label-w1"), md("w2", "--token project_tree=\u2800\u2800└─ label-w2")}},
 		{"changes the sign", app,
-			spaces(sp("w1", `"project":"app","project_working":"●"`), asItem("w2"), sp("w3", `"project":"No project","project_done":"✓"`)),
+			spaces(sp("w1", `"project":"app","project_working":"●",`+treeFirst.json("w1")), asTree("w2", treeLast), head("w3", "No project", treeOnly)),
 			`{"workspace_id":"w2","agent_status":"done"}`,
 			[]string{md("w1", "--clear-token project_working --token project_done=✓")}},
 		{"back to done when only unknown agents are left", app,
-			spaces(sp("w1", `"project":"app","project_blocked":"!"`), asItem("w2"), sp("w3", `"project":"No project","project_done":"✓"`)),
+			spaces(sp("w1", `"project":"app","project_blocked":"!",`+treeFirst.json("w1")), asTree("w2", treeLast), head("w3", "No project", treeOnly)),
 			`{"workspace_id":"w1","agent_status":"unknown"}`,
 			[]string{md("w1", "--clear-token project_blocked --token project_done=✓")}},
 		// w2 is now first of app: the sign passes from w1 to w2 with the name.
 		{"sign moves with the heading", app,
-			spaces(sp("w2", ``), sp("w1", `"project":"app","project_working":"●"`), sp("w3", `"project":"No project","project_done":"✓"`)),
+			spaces(sp("w2", ``), sp("w1", `"project":"app","project_working":"●",`+treeFirst.json("w1")), head("w3", "No project", treeOnly)),
 			`{"workspace_id":"w1","agent_status":"working"}`,
-			[]string{md("w2", "--token project=app --token project_working=●"),
-				md("w1", "--clear-token project --clear-token project_working --token project_item=│")}},
+			[]string{md("w2", "--token project=app --token project_working=● "+treeFirst.args("w2")),
+				md("w1", "--clear-token project --clear-token project_working --token project_tree=\u2800\u2800└● label-w1 --token project_line=\u2800")}},
 		{"no call when nothing differs", app,
-			spaces(sp("w1", `"project":"app","project_working":"●","other":"x"`), asItem("w2"), sp("w3", `"project":"No project","project_done":"✓"`)),
+			spaces(sp("w1", `"project":"app","project_working":"●","other":"x",`+treeFirst.json("w1")),
+				sp("w2", `"project_tree":"\u2800\u2800└● label-w2","project_line":"\u2800"`), head("w3", "No project", treeOnly)),
 			`{"workspace_id":"w2","agent_status":"working"}`,
 			nil},
 		{"cleared without projects", `[]`,
-			spaces(sp("w1", `"project":"app","project_working":"●"`), asItem("w2"), sp("w3", `"project_blocked":"!","other":"x"`)),
+			spaces(sp("w1", `"project":"app","project_working":"●",`+treeFirst.json("w1")), asTree("w2", treeLast), sp("w3", `"project_blocked":"!","other":"x"`)),
 			`{"workspace_id":"w1","agent_status":"working"}`,
-			[]string{md("w1", "--clear-token project --clear-token project_working"), md("w2", "--clear-token project_item"), md("w3", "--clear-token project_blocked")}},
+			[]string{md("w1", "--clear-token project --clear-token project_working --token project_tree=label-w1 --clear-token project_line"),
+				md("w2", "--token project_tree=label-w2 --clear-token project_line"), md("w3", "--clear-token project_blocked --token project_tree=label-w3")}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			config, fake, sock := syncSetup(t, tc.projects, tc.list)
@@ -457,8 +565,8 @@ func TestColorHintAfterClosedSpaceDropped(t *testing.T) {
 // Moving web above app moves its space to the front; colors and spaces stay.
 func TestShiftProjectSyncs(t *testing.T) {
 	config, fake, sock := syncSetup(t, `[{"name":"app","color":"red","workspaces":["w5","w2"]},{"name":"web","workspaces":["w4"]}]`,
-		spaces(sp("w2", `"project_red":"app","project_done":"✓"`), asItem("w5"), sp("w4", `"project":"web","project_done":"✓"`),
-			sp("w1", `"project":"No project","project_done":"✓"`), asItem("w3")))
+		spaces(sp("w2", `"project_red":"app","project_done":"✓",`+treeFirst.json("w2")), asTree("w5", treeLast), head("w4", "web", treeOnly),
+			head("w1", "No project", treeFirst), asTree("w3", treeLast)))
 	msg, err := shiftProjectAndSync(config, "web", -1)
 	if err != nil || msg != `Moved project "web" up.` {
 		t.Fatalf("got %q, %v", msg, err)
@@ -649,13 +757,13 @@ func TestSyncCommandMerges(t *testing.T) {
 		t.Fatal(err)
 	}
 	check(t, "moves", sock.moves(), []string{"workspace.move w1 2"})
-	check(t, "tokens", metadataCalls(t, fake), []string{meta("w2", "app"), md("w1", "--token project=No project")})
+	check(t, "tokens", metadataCalls(t, fake), []string{meta("w2", "app", treeOnly), md("w1", "--token project=No project "+treeOnly.args("w1"))})
 }
 
 // A sync that starts while another reads the state must not stop: it waits
 // and syncs again, so a change saved during that read is applied.
 func TestSyncCommandAfterReadSyncsAgain(t *testing.T) {
-	config, fake, sock := syncSetup(t, `[{"name":"app","workspaces":["w1"]}]`, spaces(space("w1", "app"), space("w2", "No project")))
+	config, fake, sock := syncSetup(t, `[{"name":"app","workspaces":["w1"]}]`, spaces(head("w1", "app", treeOnly), head("w2", "No project", treeOnly)))
 	entered, release := filepath.Join(fake, "entered"), filepath.Join(fake, "release")
 	wrapHerdr(t, fake, fmt.Sprintf(`[ "$1 $2" = "workspace list" ] && [ ! -f %[2]q ] && { : > %[1]q; while [ ! -f %[2]q ]; do sleep 0.01; done; }`, entered, release))
 	first, second := make(chan error, 1), make(chan error, 1)

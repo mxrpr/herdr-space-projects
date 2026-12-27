@@ -225,9 +225,10 @@ func TestSessionsKeepTheirOwnList(t *testing.T) {
 }
 
 func TestPaletteTokens(t *testing.T) {
-	// Herdr allows at most 16 tokens in a sidebar row, and all of ours share one.
+	// Herdr takes at most 16 tokens in a report-metadata call, and one call
+	// may clear all of ours. It is also the limit of a sidebar row.
 	if len(pluginTokens) > 16 {
-		t.Fatalf("%d tokens, herdr's row holds 16", len(pluginTokens))
+		t.Fatalf("%d tokens, herdr takes 16", len(pluginTokens))
 	}
 	if palette[0].name != "default" || palette[0].token != "project" {
 		t.Fatalf("first entry = %+v, want the default with token project", palette[0])

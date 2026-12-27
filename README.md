@@ -21,8 +21,7 @@ With many spaces open, Herdr's sidebar is one long list. This plugin adds:
 
 - **Switch spaces by project, from anywhere**: press `prefix+a` to see every project with its spaces under it, move
   with `↑` and `↓`, and press `enter` to go there. See [Switch between spaces](#switch-between-spaces).
-- **Projects in the sidebar**: spaces are ordered by project, with the project's name above its first space
-  and a `│` above each of its other spaces.
+- **Projects in the sidebar**: spaces are ordered by project and drawn as a tree under the project's name.
 - **A status sign per project**: `●` working, `!` waiting for you, `✓` nothing working or waiting.
 - **Everything in the same popup**: create, color, reorder and delete projects, and move spaces between them.
 - **A command line** for the same work, except switching spaces and reordering projects.
@@ -100,9 +99,6 @@ sidebar. The plugin cannot set them itself, as they are in your own Herdr config
    [ui.sidebar.spaces]
    rows = [
      [
-       { token = "$project_working", fg = "#e0af68", bold = true },
-       { token = "$project_blocked", fg = "#f7768e", bold = true },
-       { token = "$project_done", fg = "#9ece6a", bold = true },
        { token = "$project", fg = "#c0caf5" },
        { token = "$project_red", fg = "#f7768e" },
        { token = "$project_orange", fg = "#ff9e64" },
@@ -112,14 +108,19 @@ sidebar. The plugin cannot set them itself, as they are in your own Herdr config
        { token = "$project_blue", fg = "#7aa2f7" },
        { token = "$project_purple", fg = "#bb9af7" },
        { token = "$project_gray", fg = "#a9b1d6" },
-       { token = "$project_item", fg = "#565f89" },
+       { token = "$project_working", fg = "#e0af68", bold = true },
+       { token = "$project_blocked", fg = "#f7768e", bold = true },
+       { token = "$project_done", fg = "#9ece6a", bold = true },
      ],
-     ["state_icon", "workspace"],
-     ["branch", "git_status"],
+     [{ token = "$project_tree", fg = "#d8dee9" }],
+     [{ token = "$project_line", fg = "#d8dee9" }, "branch", "git_status"],
    ]
    ```
 
-   Without these rows the sidebar is ordered by project but shows no project names.
+   Without these rows the sidebar is ordered by project but shows no project names. With them, the plugin draws
+   each space's name line itself (see [Sidebar](#sidebar)), so a space shows no name until the plugin has updated
+   the sidebar once. If you have the rows of an earlier version (with `$project_item`, or with `state_icon` and
+   `workspace` in the second row), replace all three.
 
 4. **Only if you did step 2 or 3.** Load the config:
 
@@ -131,14 +132,15 @@ To use the [commands](#command-line) as `herdr-projects`, put the plugin's folde
 sidebar do not need this.
 
 To remove the plugin, run `herdr plugin uninstall local.projects` (or `herdr plugin unlink local.projects` for a
-clone) and delete the key and the rows from the config.
+clone), delete the key and the rows from the config, and run `herdr server reload-config`. Without the plugin the
+rows show no space names, so do not keep them.
 
 ## How to use
 
 1. Press `prefix+a` to open the popup.
 2. Press `n`, type a name, press `enter`, pick a color and press `enter` again.
 3. Select a space, press `m`, pick the project and press `enter`.
-4. The project's name now shows in the sidebar, above its first space.
+4. The project's name now shows in the sidebar, with its spaces in a tree under it.
 
 ### Switch between spaces
 
@@ -235,8 +237,8 @@ herdr-projects move w2 app
 ## Sidebar
 
 The spaces of each project come first, in project order, then the spaces in no project. Inside a group the
-spaces keep their order. The first space of each group carries the project's name and one status sign, from all
-agents in the group:
+spaces keep their order. The first space of each group carries the project's name and, after it, one status sign
+from all agents in the group:
 
 | Sign | Token | Meaning |
 | --- | --- | --- |
@@ -246,8 +248,24 @@ agents in the group:
 
 Working beats blocked here, but in the popup blocked comes first.
 
-Every other space of the group has a `│` above its name (token `project_item`), so you can see where a project
-begins and which spaces belong to it.
+The plugin draws each space's name line itself, in one token (`project_tree`), because Herdr puts a ` · ` between
+two tokens. The line is a tree sign (`├`, or `└` on the last space of a group), a sign for the space's agents, and
+the space's name:
+
+| Sign | Meaning |
+| --- | --- |
+| `●` | an agent in this space is working |
+| `!` | an agent in this space waits for you (this wins if another one works) |
+| `─` | no agent works or waits here |
+
+For example `├● storefront`, then `├! checkout-api`, then `└─ admin-panel`. This sign replaces Herdr's own state
+icon for the space, and Herdr shows the active space only by its background color, not in bold. A name line
+longer than 80 characters is cut. When you rename a space, the sidebar follows at once. Herdr can also change a name by
+itself (a space without a name of its own is named after the folder of its first pane), and tells no plugin;
+then the sidebar follows at its next update.
+
+A `│` before the branch (token `project_line`) continues the tree. A space without a branch still shows the `│`;
+on the last space of a group that line is empty.
 
 Herdr takes a token's color from your config, not from its value, so each project color has its own token. To
 change how a color looks in the sidebar, change its `fg` in the rows; the popup keeps its own colors.
@@ -262,7 +280,8 @@ change how a color looks in the sidebar, change its `fg` in the rows; the popup 
 
 The sidebar updates when Herdr starts, when spaces, panes or agents change, and after each change you make to a
 project. If the update fails after your change, the change is still saved and you see a warning. With no projects
-saved, the plugin clears its names, signs and lines and leaves the order alone.
+saved, the plugin leaves the order alone and clears its project names, signs and lines, but keeps each space's
+plain name, without tree signs.
 
 ## Where projects are saved
 
@@ -315,7 +334,9 @@ herdr plugin log list --plugin local.projects --limit 10
 | One project has no name in the sidebar | It has no spaces, or the token of its color is missing in the rows. |
 | The sidebar is out of date | Run `herdr-projects sync` in a Herdr pane; it prints the error, if any. |
 | The list is empty or a different one | Each session has its own list. Outside Herdr, `HERDR_SESSION` picks the session. |
-| Two spaces of one project look separate | Add the `project_item` token to the rows and reload the config. |
+| Spaces are not indented, or have no tree lines | Use the three rows from [Installation](#steps) and reload the config. |
+| Two dots before each space name, or each name twice | You have the rows of an earlier version: use the three rows from [Installation](#steps) and reload the config. |
+| A space has no name | Run `herdr-projects sync` and fix the error it prints, if any (such as a broken `projects.json`). A new space gets its name at the plugin's next update; if the plugin is removed, delete the rows. |
 | Spaces are gone from their projects | Restore `projects.json.bak`, see [Where projects are saved](#where-projects-are-saved). |
 | "not a valid project list" or "fix or remove it" | Fix or remove `projects.json` (the message names the problem, such as a name used twice). The plugin never overwrites a file it cannot read. |
 
@@ -326,7 +347,8 @@ herdr plugin log list --plugin local.projects --limit 10
 - Projects can be reordered only in the popup.
 - Only the colors above, and no nested projects.
 - The sidebar draws the spaces of a git worktree group together, under their main checkout. Keep such a group in
-  one project, or the project names can look misplaced.
+  one project, or the project names can look misplaced. Inside such a group the tree lines do not line up, as
+  Herdr indents its spaces further, and a space shows its name, not its branch as Herdr would.
 
 ## Development
 
