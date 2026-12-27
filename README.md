@@ -78,7 +78,7 @@ Everything outside the section "Desktop app" is about the terminal version.
 - Linux or macOS
 - Go is optional. With Go 1.25 or later, Herdr builds the plugin (Go downloads Go 1.26.12 by itself for it, as
   `go.mod` asks for it). Without Go, or if the build fails, a ready-built program is downloaded from
-  [GitHub Releases](https://github.com/mxrpr/herdr-mxr-project-plugin/releases) and its checksum is checked.
+  [GitHub Releases](https://github.com/mxrpr/herdr-space-projects/releases) and its checksum is checked.
   That needs a 64-bit Intel, AMD or ARM processor, `curl` or `wget`, and `sha256sum` or `shasum`. Most Linux
   systems and every Mac have these tools. On other processors you need Go.
 
@@ -90,7 +90,7 @@ sidebar. The plugin cannot set them itself, as they are in your own Herdr config
 1. **Required.** Install the plugin from GitHub. Herdr downloads it and runs `build.sh`:
 
    ```sh
-   herdr plugin install mxrpr/herdr-mxr-project-plugin
+   herdr plugin install mxrpr/herdr-space-projects
    ```
 
    **With this command you don't need to do anything else to install the plugin**: no clone, no build, no link.
@@ -106,8 +106,8 @@ sidebar. The plugin cannot set them itself, as they are in your own Herdr config
    program from this folder, so keep it:
 
    ```sh
-   git clone https://github.com/mxrpr/herdr-mxr-project-plugin.git
-   cd herdr-mxr-project-plugin
+   git clone https://github.com/mxrpr/herdr-space-projects.git
+   cd herdr-space-projects
    go build -trimpath -ldflags="-s -w" -o herdr-projects .
    herdr plugin link "$PWD"
    ```
@@ -176,7 +176,7 @@ old="$(herdr plugin config-dir local.projects)"
 new="$(herdr plugin config-dir mxrpr.projects)"
 mkdir -p "$new" && cp -R "$old/." "$new"
 herdr plugin uninstall local.projects    # "unlink" for a clone
-herdr plugin install mxrpr/herdr-mxr-project-plugin
+herdr plugin install mxrpr/herdr-space-projects
 ```
 
 In Herdr's config, change `local.projects.open` to `mxrpr.projects.open`, then run `herdr server reload-config`.
@@ -196,7 +196,7 @@ You need the Herdr desktop app (tested with herdr-app 0.1.21 on Linux), `curl` a
 app, then run this in a terminal:
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/mxrpr/herdr-mxr-project-plugin/main/app/install.sh | sh
+curl -fsSL https://raw.githubusercontent.com/mxrpr/herdr-space-projects/main/app/install.sh | sh
 ```
 
 The sidebar now says "Projects" instead of "Spaces". There is no restart.

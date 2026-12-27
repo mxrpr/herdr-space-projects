@@ -13,7 +13,7 @@ import { fileURLToPath } from "node:url";
 const app = fileURLToPath(new URL(".", import.meta.url));
 const script = readFileSync(join(app, "install.sh"), "utf8");
 const modMain = readFileSync(join(app, "mods/projects/main.js"), "utf8");
-const tarball = "https://codeload.github.com/mxrpr/herdr-mxr-project-plugin/tar.gz/refs/heads/main";
+const tarball = "https://codeload.github.com/mxrpr/herdr-space-projects/tar.gz/refs/heads/main";
 
 const mainJSON = `{
   "sidebar": [
@@ -73,14 +73,14 @@ cp "$SRV/main.tar.gz" "$out"
 function setup({ tools = ["perl"] } = {}) {
   const root = mkdtempSync(join(tmpdir(), "install-test-"));
   const d = name => join(root, name);
-  for (const dir of ["home", "app/layouts", "srv/x/herdr-mxr-project-plugin-main/app", "bin", "cwd/mods/projects"]) {
+  for (const dir of ["home", "app/layouts", "srv/x/herdr-space-projects-main/app", "bin", "cwd/mods/projects"]) {
     mkdirSync(d(dir), { recursive: true });
   }
   writeFileSync(d("app/layouts/main.json"), mainJSON);
   writeFileSync(d("app/shared.json"), "{}\n");
   writeFileSync(d("cwd/mods/projects/main.js"), "// decoy\n");
   writeFileSync(d("cwd/mods/projects/mod.json"), "{}\n");
-  cpSync(join(app, "mods"), d("srv/x/herdr-mxr-project-plugin-main/app/mods"), { recursive: true });
+  cpSync(join(app, "mods"), d("srv/x/herdr-space-projects-main/app/mods"), { recursive: true });
   for (const tool of ["sh", "dirname", "mkdir", "mktemp", "tar", "gzip", "cp", "head", "grep", "mv", "rm", "sleep", "touch", ...tools]) {
     const real = spawnSync("/bin/sh", ["-c", `command -v ${tool}`], { encoding: "utf8" }).stdout.trim();
     assert.ok(real, `no ${tool}`);
@@ -177,7 +177,7 @@ const stops = [
   ["a failed download", s => rmSync(s.d("srv/main.tar.gz")), { pipe: true }, /404.*could not download/s],
   ["a broken download", s => writeFileSync(s.d("srv/main.tar.gz"), "junk"), { pipe: true }, /could not unpack/],
   ["a download without the mod", s => {
-    rmSync(s.d("srv/x/herdr-mxr-project-plugin-main/app/mods"), { recursive: true });
+    rmSync(s.d("srv/x/herdr-space-projects-main/app/mods"), { recursive: true });
     spawnSync("tar", ["-czf", s.d("srv/main.tar.gz"), "-C", s.d("srv/x"), "."]);
   }, { pipe: true }, /has no app\/mods\/projects/],
   ["a failed check", () => {}, { env: { FAKE_CHECK: "fail" } }, /does not load.*SyntaxError in main\.js/],

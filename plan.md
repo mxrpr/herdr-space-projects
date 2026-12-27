@@ -141,7 +141,7 @@ A second `ctrl+c` closes at once. Notices and errors wrap over several lines.
 
 ## Install
 
-- `herdr plugin install mxrpr/herdr-mxr-project-plugin` runs `build.sh`. With Go it builds the program. Without Go,
+- `herdr plugin install mxrpr/herdr-space-projects` runs `build.sh`. With Go it builds the program. Without Go,
   or if the build fails, it downloads `herdr-projects_<os>_<arch>` (linux or darwin, amd64 or arm64) of the
   manifest's version from GitHub Releases, and installs it only if its SHA-256 matches `checksums.txt` there.
   Any other failure installs nothing and says to install Go or check the network. The checksum catches a broken

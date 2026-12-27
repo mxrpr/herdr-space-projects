@@ -33,7 +33,7 @@ aarch64 | arm64) arch=arm64 ;;
 *) fail "no ready-built program for $(uname -m); install Go 1.25 or later and install the plugin again" ;;
 esac
 asset="herdr-projects_${os}_${arch}"
-url="https://github.com/mxrpr/herdr-mxr-project-plugin/releases/download/v$version"
+url="https://github.com/mxrpr/herdr-space-projects/releases/download/v$version"
 
 # The names match /herdr-projects.* in .gitignore.
 bin="herdr-projects.download.$$"

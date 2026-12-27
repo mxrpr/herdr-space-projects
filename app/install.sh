@@ -1,13 +1,13 @@
 #!/bin/sh
 # Installs or updates the Projects mod of the Herdr desktop app (herdr-app):
-#   curl -fsSL https://raw.githubusercontent.com/mxrpr/herdr-mxr-project-plugin/main/app/install.sh | sh
+#   curl -fsSL https://raw.githubusercontent.com/mxrpr/herdr-space-projects/main/app/install.sh | sh
 # Run as `sh app/install.sh` in a clone, it installs the clone's version. It checks the mod with `herdr-app check`
 # and decides everything before it changes anything. On the first install it copies the layout main to a new layout
 # projects with the mod in place of the Spaces list. It never changes any other layout or shared.json.
 # All code is in functions and main runs on the last line, so a script cut off in the download does nothing.
 set -eu
 
-tarball=https://codeload.github.com/mxrpr/herdr-mxr-project-plugin/tar.gz/refs/heads/main
+tarball=https://codeload.github.com/mxrpr/herdr-space-projects/tar.gz/refs/heads/main
 first='// Projects: spaces grouped into named projects' # first line of our main.js
 spaces='"mod":\s*"sheet-side",\s*"props":\s*\{\s*"part":\s*"spaces"\s*\}' # perl regex
 ours='"mod":[[:space:]]*"projects"'

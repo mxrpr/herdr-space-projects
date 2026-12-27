@@ -11,7 +11,7 @@ import (
 	"testing"
 )
 
-const releaseURL = "https://github.com/mxrpr/herdr-mxr-project-plugin/releases/download/v9.8.7/"
+const releaseURL = "https://github.com/mxrpr/herdr-space-projects/releases/download/v9.8.7/"
 
 // buildSetup copies build.sh and a manifest of version 9.8.7 to a new plugin
 // folder, and makes a bin folder with the real tools build.sh needs, plus
