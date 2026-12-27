@@ -139,6 +139,17 @@ A second `ctrl+c` closes at once. Notices and errors wrap over several lines.
 - Sync also runs on `pane.agent_status_changed`, `pane.agent_detected`, `pane.closed`, `tab.closed` and `pane.moved`,
   so the sign follows agents that start, stop, close or move. Sync reads both `workspace list` and `agent list`.
 
+## Install
+
+- `herdr plugin install mxrpr/herdr-mxr-project-plugin` runs `build.sh`. With Go it builds the program. Without Go,
+  or if the build fails, it downloads `herdr-projects_<os>_<arch>` (linux or darwin, amd64 or arm64) of the
+  manifest's version from GitHub Releases, and installs it only if its SHA-256 matches `checksums.txt` there.
+  Any other failure installs nothing and says to install Go or check the network. The checksum catches a broken
+  download; it comes from the same release, so trusting the program means trusting this repository and its releases.
+- A pushed tag `v<version>` builds those four programs and `checksums.txt` and publishes them as a release. The tag
+  must match the manifest version. The tag is pushed first and `main` only after the release exists, so `main` never
+  has a version without its release.
+
 ## Left out
 
 Folders, git worktree nesting, folding projects in the sidebar (Herdr cannot), empty projects in the sidebar

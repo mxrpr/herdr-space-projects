@@ -52,22 +52,28 @@ renames or creates a space, and deleting a project leaves its spaces open.
 
 - Herdr 0.7.5 or later (tested on 0.7.5)
 - Linux or macOS
-- Go 1.25 or later, to build. It downloads Go 1.26.12 by itself for the build, as `go.mod` asks for it.
+- Go is optional. With Go 1.25 or later, Herdr builds the plugin (Go downloads Go 1.26.12 by itself for it, as
+  `go.mod` asks for it). Without Go, or if the build fails, a ready-built program is downloaded from
+  [GitHub Releases](https://github.com/mxrpr/herdr-mxr-project-plugin/releases) and its checksum is checked.
+  That needs a 64-bit Intel, AMD or ARM processor, `curl` or `wget`, and `sha256sum` or `shasum`. Most Linux
+  systems and every Mac have these tools. On other processors you need Go.
 
 ### Steps
 
 Only step 1 is required. Steps 2 and 3 are recommended: they give you the popup key and the project names in the
 sidebar. The plugin cannot set them itself, as they are in your own Herdr config.
 
-1. **Required.** Install the plugin from GitHub. Herdr downloads and builds it:
+1. **Required.** Install the plugin from GitHub. Herdr downloads it and runs `build.sh`:
 
    ```sh
    herdr plugin install mxrpr/herdr-mxr-project-plugin
    ```
 
    **With this command you don't need to do anything else to install the plugin**: no clone, no build, no link.
-   Only Go must be on your computer, as Herdr uses it for the build. The plugin then works, and steps 2 to 5 only
-   add the popup key and the project names.
+   You don't need Go: if it is missing, `build.sh` downloads the ready-built program from GitHub Releases and
+   installs it only if its SHA-256 checksum matches. The checksum catches a broken download. It comes from the same
+   release, so trusting the program means trusting this repository and its releases, as with any download.
+   The plugin then works, and steps 2 to 5 only add the popup key and the project names.
 
    On Herdr 0.7.5 you see the warning `unknown event 'workspace.reordered'`. It is harmless: only Herdr 0.9 sends
    that event.
@@ -338,6 +344,7 @@ herdr plugin log list --plugin local.projects --limit 10
 
 | Problem | What to do |
 | --- | --- |
+| The install fails at the build | Without Go, the download needs the network and GitHub. Check the network and try again, or install Go 1.25 or later. A checksum error means the download was broken: install again. |
 | `prefix+a` does nothing | Check the key binding, run `herdr server reload-config`, and check that `herdr plugin list` shows `local.projects` as enabled. |
 | Herdr warns `unknown event 'workspace.reordered'` | Nothing: it is expected on Herdr 0.7.5 and harmless. |
 | `herdr-projects: command not found` | Put the plugin's folder on your `PATH`, or use the full path. |
@@ -380,6 +387,20 @@ cp -p herdr-projects.prev herdr-projects.new && mv herdr-projects.new herdr-proj
 
 After a change to `herdr-plugin.toml`, run `herdr plugin link "$PWD"` again. `plan.md` is the spec, and
 `CLAUDE.md` explains how the code works.
+
+### Release
+
+An install without Go downloads the program of the version in `herdr-plugin.toml` on `main`. So `main` must never
+have a version without its release. Push the tag first and `main` last:
+
+1. Raise `version` in `herdr-plugin.toml` and commit.
+2. Tag the commit and push only the tag, such as `git tag v0.2.0 && git push origin v0.2.0`. The tag push carries
+   the commit and starts `.github/workflows/release.yml` on it.
+3. Wait until the workflow has finished and the release is on GitHub, then push `main`.
+
+The workflow stops if the tag is not `v` and the manifest version, runs `./check.sh`, builds the programs for Linux
+and macOS on amd64 and arm64, and publishes them with `checksums.txt`. If it fails, fix the problem and do not push
+`main` until a release of the new version exists.
 
 ## License
 

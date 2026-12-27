@@ -22,7 +22,11 @@ env -u XDG_CONFIG_HOME -u HERDR_SOCKET_PATH -u HERDR_SESSION -u HERDR_BIN_PATH \
   HERDR_PLUGIN_CONFIG_DIR="$HOME/.config/herdr/plugins/config/local.projects" ./herdr-projects sync
 ```
 
-Build with the same flags as the `[[build]]` in `herdr-plugin.toml`. Once there is a commit,
+Build with the same flags as `build.sh`, which the `[[build]]` in `herdr-plugin.toml` runs. Without Go, or if
+`go build` fails, it downloads `herdr-projects_<os>_<arch>` of the manifest's version from GitHub Releases and
+checks it against `checksums.txt`. `.github/workflows/release.yml` makes those files when a tag `v<version>` is
+pushed. Push the tag first and `main` only after the release exists (README.md, "Release"). Do not run
+`build.sh` in this folder: its `go build` writes over the live binary in place. Once there is a commit,
 `go version -m herdr-projects | grep vcs` tells which commit the live binary was built from.
 
 Keep the `env -u` part: with a test Herdr's variables still set, the sync would compare the live list with
@@ -204,6 +208,8 @@ Tests never touch a real Herdr. Every guard needs a test that fails without it.
 - `startSocket`: a fake socket; `moves()` returns the `workspace.move` calls.
 - `syncSetup` (`sync_test.go`): both of these with a saved store. `space`, `sp` build spaces, `md`, `meta` the
   expected token calls.
+- `buildSetup`, `runBuild` (`build_test.go`): run a copy of `build.sh` in a temp folder, with only real tools and
+  fakes of `go`, `uname` and `curl` on `PATH`. No network, no real build.
 - `testModel`, `press` (`popup_test.go`): a filled popup model and key presses, without a terminal.
 - `screen`: collects the output of the real popup program (`TestPopupQuitWaitsForSave`).
 - `TestMainExitCodes` runs the test binary again with `HERDR_PROJECTS_TEST_MAIN` set: `TestMain` then runs `main`
