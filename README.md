@@ -66,7 +66,7 @@ sidebar. The plugin cannot set them itself, as they are in your own Herdr config
    ```
 
    **With this command you don't need to do anything else to install the plugin**: no clone, no build, no link.
-   Only Go must be on your computer, as Herdr uses it for the build. The plugin then works, and steps 2 to 4 only
+   Only Go must be on your computer, as Herdr uses it for the build. The plugin then works, and steps 2 to 5 only
    add the popup key and the project names.
 
    On Herdr 0.7.5 you see the warning `unknown event 'workspace.reordered'`. It is harmless: only Herdr 0.9 sends
@@ -130,6 +130,10 @@ sidebar. The plugin cannot set them itself, as they are in your own Herdr config
    ```sh
    herdr server reload-config
    ```
+
+5. **Only if you did step 3.** Create your first project: press `prefix+a`, then `n`, type a name and press `enter`
+   twice. This updates the sidebar at once. Herdr does not run the plugin right after the install, so until the first
+   update your spaces can show no names. If you already have projects, any change to one of them does the same.
 
 To use the [commands](#command-line) as `herdr-projects`, put the plugin's folder on your `PATH`. The popup and the
 sidebar do not need this.
