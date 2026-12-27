@@ -1,0 +1,353 @@
+# herdr-projects
+
+A Herdr plugin that groups your spaces into named projects in the sidebar and shows which
+projects have working agents.
+
+- [Overview](#overview)
+- [Installation](#installation)
+- [How to use](#how-to-use)
+- [Keyboard shortcuts](#keyboard-shortcuts)
+- [Command line](#command-line)
+- [Sidebar](#sidebar)
+- [Where projects are saved](#where-projects-are-saved)
+- [Troubleshooting](#troubleshooting)
+- [Limits](#limits)
+- [Development](#development)
+- [License](#license)
+
+## Overview
+
+With many spaces open, Herdr's sidebar is one long list. This plugin adds:
+
+- **Switch spaces by project, from anywhere**: press `prefix+a` to see every project with its spaces under it, move
+  with `↑` and `↓`, and press `enter` to go there. See [Switch between spaces](#switch-between-spaces).
+- **Projects in the sidebar**: spaces are ordered by project, with the project's name above its first space
+  and a `│` above each of its other spaces.
+- **A status sign per project**: `●` working, `!` waiting for you, `✓` nothing working or waiting.
+- **Everything in the same popup**: create, color, reorder and delete projects, and move spaces between them.
+- **A command line** for the same work, except switching spaces and reordering projects.
+
+The sidebar then looks roughly like this:
+
+```
+● · app
+  api
+│
+  frontend
+✓ · website
+  landing-page
+! · No project
+  scratch
+```
+
+A project is only a name with an optional color. It has no folder, and nothing is guessed from paths or git:
+you put each space in a project yourself. A space is in one project or in none. The plugin never closes,
+renames or creates a space, and deleting a project leaves its spaces open.
+
+## Installation
+
+### Requirements
+
+- Herdr 0.7.5 or later (tested on 0.7.5)
+- Linux or macOS
+- Go 1.25 or later, to build. It downloads Go 1.26.12 by itself for the build, as `go.mod` asks for it.
+
+### Steps
+
+Only step 1 is required. Steps 2 and 3 are recommended: they give you the popup key and the project names in the
+sidebar. The plugin cannot set them itself, as they are in your own Herdr config.
+
+1. **Required.** Install the plugin from GitHub. Herdr downloads and builds it:
+
+   ```sh
+   herdr plugin install mxrpr/herdr-mxr-project-plugin
+   ```
+
+   **With this command you don't need to do anything else to install the plugin**: no clone, no build, no link.
+   Only Go must be on your computer, as Herdr uses it for the build. The plugin then works, and steps 2 to 4 only
+   add the popup key and the project names.
+
+   On Herdr 0.7.5 you see the warning `unknown event 'workspace.reordered'`. It is harmless: only Herdr 0.9 sends
+   that event.
+
+   **Only if you want to change the code**, build it from a clone instead. Linking does not build it, and Herdr runs the
+   program from this folder, so keep it:
+
+   ```sh
+   git clone https://github.com/mxrpr/herdr-mxr-project-plugin.git
+   cd herdr-mxr-project-plugin
+   go build -trimpath -ldflags="-s -w" -o herdr-projects .
+   herdr plugin link "$PWD"
+   ```
+
+2. **Recommended: a key for the popup.** Without it, open the popup with `herdr-projects open`.
+   Open Herdr's config, `~/.config/herdr/config.toml` (or `$XDG_CONFIG_HOME/herdr/config.toml`), and bind a
+   key to the popup:
+
+   ```toml
+   [[keys.command]]
+   key = "prefix+a"
+   type = "plugin_action"
+   command = "local.projects.open"
+   description = "projects"
+   ```
+
+3. **Recommended: project names and signs in the sidebar.** In the same file, add the sidebar rows.
+   If you already have a `[ui.sidebar.spaces]` section, change its `rows`: a second section with the same name is
+   an error.
+
+   ```toml
+   [ui.sidebar.spaces]
+   rows = [
+     [
+       { token = "$project_working", fg = "#e0af68", bold = true },
+       { token = "$project_blocked", fg = "#f7768e", bold = true },
+       { token = "$project_done", fg = "#9ece6a", bold = true },
+       { token = "$project", fg = "#ff79c6" },
+       { token = "$project_red", fg = "#f7768e" },
+       { token = "$project_orange", fg = "#ff9e64" },
+       { token = "$project_yellow", fg = "#e0af68" },
+       { token = "$project_green", fg = "#9ece6a" },
+       { token = "$project_teal", fg = "#73daca" },
+       { token = "$project_blue", fg = "#7aa2f7" },
+       { token = "$project_purple", fg = "#bb9af7" },
+       { token = "$project_gray", fg = "#a9b1d6" },
+       { token = "$project_item", fg = "#565f89" },
+     ],
+     ["state_icon", "workspace"],
+     ["branch", "git_status"],
+   ]
+   ```
+
+   Without these rows the sidebar is ordered by project but shows no project names.
+
+4. **Only if you did step 2 or 3.** Load the config:
+
+   ```sh
+   herdr server reload-config
+   ```
+
+To use the [commands](#command-line) as `herdr-projects`, put the plugin's folder on your `PATH`. The popup and the
+sidebar do not need this.
+
+To remove the plugin, run `herdr plugin uninstall local.projects` (or `herdr plugin unlink local.projects` for a
+clone) and delete the key and the rows from the config.
+
+## How to use
+
+1. Press `prefix+a` to open the popup.
+2. Press `n`, type a name, press `enter`, pick a color and press `enter` again.
+3. Select a space, press `m`, pick the project and press `enter`.
+4. The project's name now shows in the sidebar, above its first space.
+
+### Switch between spaces
+
+1. Press `prefix+a`. The popup lists every project with its spaces under it.
+2. Move to a space with `↑` and `↓` (or `k` and `j`).
+3. Press `enter` to go there; the popup closes. `esc` closes it without switching.
+
+Herdr also has its own keys for this: `prefix+w` opens its space picker and `prefix+g` its "go to" search. To jump
+by number, set `switch_workspace = "prefix+shift+1..9"` under `[keys]` in Herdr's config. The numbers follow the
+sidebar, so a space's number can change when you move it or reorder the projects.
+
+### More actions
+
+| To... | Do this in the popup |
+| --- | --- |
+| go to a space | select it and press `enter` |
+| take a space out of its project | `m`, then pick "No project" |
+| change the order of the projects | `K` or `J` on a project; the sidebar follows |
+| change a color | `c` on a project |
+| hide the spaces of a project | `enter` on the project (only in this popup, until it closes) |
+| delete a project | `d` on it, then `y`; its spaces go to "No project" |
+
+The popup refreshes about every 2 seconds. On the right, each project shows how many of its spaces are blocked
+or working, or else the most urgent of done, idle, unknown and no agent.
+
+## Keyboard shortcuts
+
+`prefix+a` opens the popup from anywhere in Herdr. It is the key you set during installation; `prefix` is
+Herdr's own prefix key.
+
+### In the popup
+
+| Key | Works on | Action |
+| --- | --- | --- |
+| `↑` / `k` | any line | move the cursor up |
+| `↓` / `j` | any line | move the cursor down |
+| `enter` | space | jump to the space and close the popup |
+| `enter` | project | fold or unfold it |
+| `n` | any line | create a project |
+| `m` | space | move it to another project |
+| `c` | project | change its color |
+| `shift+↑` / `K` | project | move it one place up |
+| `shift+↓` / `J` | project | move it one place down |
+| `d` | project | delete it, after a y/n question |
+| `q` / `esc` | any line | close the popup |
+| `ctrl+c` | everywhere | close the popup |
+
+"No project" can only be folded: it always stays last and has no color. A key pressed on the wrong line shows
+a hint that says what to select.
+
+### In a menu or question
+
+| Where | Key | Action |
+| --- | --- | --- |
+| Color or project menu | `↑`/`k`, `↓`/`j` | choose |
+| | `enter` | save |
+| | `esc` | cancel |
+| Name of a new project | `enter` | continue to the color |
+| | `esc` | cancel |
+| Delete question | `y` | delete |
+| | any other key | cancel |
+
+## Command line
+
+```sh
+herdr-projects create <name> [color]       # save a new, empty project
+herdr-projects color <name> <color>        # change its color; "default" removes it
+herdr-projects list                        # projects, their spaces with ids, agent status
+herdr-projects move <space-id> [project]   # put a space in a project; without one, take it out
+herdr-projects delete <name>               # remove a project; its spaces stay open
+herdr-projects sync                        # update the sidebar now (also runs automatically)
+herdr-projects open                        # open the popup
+herdr-projects popup                       # the popup itself; Herdr runs this
+```
+
+For example:
+
+```sh
+herdr-projects create app blue
+herdr-projects list              # shows the space ids, such as w2
+herdr-projects move w2 app
+```
+
+- **Names** must be unique and not empty, with at most 80 characters, no control characters and no space at
+  either end. A new name also may not have bidi controls or line separators. `create` (and the popup) drops spaces
+  around a new name; the other commands take the name exactly as typed.
+- **Colors**: `default`, `red`, `orange`, `yellow`, `green`, `teal`, `blue`, `purple`, `gray`.
+- **Exit codes**: 2 for bad arguments, 1 for any other error. If a change is saved but the sidebar update
+  fails, the command prints a warning and exits with 0.
+- **Environment**: Herdr sets `HERDR_PLUGIN_CONFIG_DIR` when it runs the plugin; without it, the plugin asks
+  `herdr` for the folder. `HERDR_SESSION` or `HERDR_SOCKET_PATH` pick the session, and `HERDR_BIN_PATH` the
+  `herdr` program.
+
+## Sidebar
+
+The spaces of each project come first, in project order, then the spaces in no project. Inside a group the
+spaces keep their order. The first space of each group carries the project's name and one status sign, from all
+agents in the group:
+
+| Sign | Token | Meaning |
+| --- | --- | --- |
+| `●` yellow | `project_working` | an agent is working |
+| `!` red | `project_blocked` | none is working, and an agent waits for you |
+| `✓` green | `project_done` | nothing is working or blocked: finished, stopped or no agent |
+
+Working beats blocked here, but in the popup blocked comes first.
+
+Every other space of the group has a `│` above its name (token `project_item`), so you can see where a project
+begins and which spaces belong to it.
+
+Herdr takes a token's color from your config, not from its value, so each project color has its own token. To
+change how a color looks in the sidebar, change its `fg` in the rows; the popup keeps its own colors.
+
+| Color | Token | Color | Token |
+| --- | --- | --- | --- |
+| default | `project` | teal | `project_teal` |
+| red | `project_red` | blue | `project_blue` |
+| orange | `project_orange` | purple | `project_purple` |
+| yellow | `project_yellow` | gray | `project_gray` |
+| green | `project_green` | | |
+
+The sidebar updates when Herdr starts, when spaces, panes or agents change, and after each change you make to a
+project. If the update fails after your change, the change is still saved and you see a warning. With no projects
+saved, the plugin clears its names, signs and lines and leaves the order alone.
+
+## Where projects are saved
+
+In `projects.json`, in the folder that `herdr plugin config-dir local.projects` prints:
+
+```json
+[{"name": "app", "color": "blue", "workspaces": ["w2", "w5"]}, {"name": "web"}]
+```
+
+Each Herdr session has its own list, as every session numbers its spaces from `w1`:
+
+| Session | Folder |
+| --- | --- |
+| default | the config folder itself |
+| named (`HERDR_SESSION`) | `sessions/<name>/` in it |
+| any other `HERDR_SOCKET_PATH` | a folder under `sockets/` in it |
+
+If `projects.json` is a symlink, the plugin writes to the file it points to, and the link stays.
+
+A named session that you delete and start again finds its old list, but its new spaces start again at `w1`, so
+they can land in the old projects. Then delete that session's `projects.json`.
+
+When a space closes, its id is removed from the list, as Herdr may use the id again. Before
+that, the plugin copies the list to `projects.json.bak` in the same folder. The next time ids are removed, that
+copy is replaced, so restore it soon if spaces are gone from their projects:
+
+```sh
+cd "$(herdr plugin config-dir local.projects)"    # another session: its folder, see the table
+cp projects.json projects.json.broken             # keep the current list too
+cp projects.json.bak projects.json
+herdr-projects sync
+```
+
+There is no copy of your own changes, so copy the file yourself before you edit it by hand.
+
+## Troubleshooting
+
+Updates started by Herdr run in the background, so their errors show only in the plugin log:
+
+```sh
+herdr plugin log list --plugin local.projects --limit 10
+```
+
+| Problem | What to do |
+| --- | --- |
+| `prefix+a` does nothing | Check the key binding, run `herdr server reload-config`, and check that `herdr plugin list` shows `local.projects` as enabled. |
+| Herdr warns `unknown event 'workspace.reordered'` | Nothing: it is expected on Herdr 0.7.5 and harmless. |
+| `herdr-projects: command not found` | Put the plugin's folder on your `PATH`, or use the full path. |
+| No project names in the sidebar | Add the rows from [Installation](#steps) and reload the config. |
+| One project has no name in the sidebar | It has no spaces, or the token of its color is missing in the rows. |
+| The sidebar is out of date | Run `herdr-projects sync` in a Herdr pane; it prints the error, if any. |
+| The list is empty or a different one | Each session has its own list. Outside Herdr, `HERDR_SESSION` picks the session. |
+| Two spaces of one project look separate | Add the `project_item` token to the rows and reload the config. |
+| Spaces are gone from their projects | Restore `projects.json.bak`, see [Where projects are saved](#where-projects-are-saved). |
+| "not a valid project list" or "fix or remove it" | Fix or remove `projects.json` (the message names the problem, such as a name used twice). The plugin never overwrites a file it cannot read. |
+
+## Limits
+
+- The sidebar cannot fold a project or show an empty one. The popup does both.
+- A space you drag out of its group in the sidebar goes back at the next update.
+- Projects can be reordered only in the popup.
+- Only the colors above, and no nested projects.
+- The sidebar draws the spaces of a git worktree group together, under their main checkout. Keep such a group in
+  one project, or the project names can look misplaced.
+
+## Development
+
+`./check.sh` runs the format check, `go vet` and the tests. The tests never touch a real Herdr.
+
+Herdr may be running the program while you update it, so install a change in one step. The old program stays as
+`herdr-projects.prev`:
+
+```sh
+./check.sh && go build -trimpath -ldflags="-s -w" -o herdr-projects.new . && cp -p herdr-projects herdr-projects.prev && mv herdr-projects.new herdr-projects
+```
+
+To go back:
+
+```sh
+cp -p herdr-projects.prev herdr-projects.new && mv herdr-projects.new herdr-projects
+```
+
+After a change to `herdr-plugin.toml`, run `herdr plugin link "$PWD"` again. `plan.md` is the spec, and
+`CLAUDE.md` explains how the code works.
+
+## License
+
+Apache License 2.0, see [LICENSE](LICENSE).
