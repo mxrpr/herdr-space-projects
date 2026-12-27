@@ -1,10 +1,19 @@
-# herdr-projects
+# Space Projects
 
 A Herdr plugin that groups your spaces into named projects in the sidebar and shows which
 projects have working agents.
 
 There are two versions: a **plugin** for Herdr in a terminal and a **mod** for the
 [Herdr desktop app](#desktop-app).
+
+Install the plugin:
+
+```sh
+herdr plugin install mxrpr/herdr-space-projects
+```
+
+Then add the popup key and the project names, see [Installation](#steps). For the desktop app, see
+[Install the mod](#install-the-mod).
 
 **In the terminal:**
 
