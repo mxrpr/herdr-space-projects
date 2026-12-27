@@ -136,7 +136,7 @@ A second `ctrl+c` closes at once. Notices and errors wrap over several lines.
   Working beats blocked here (an active project shows as active), unlike the popup's status. It counts every agent,
   also when one space runs a blocked and a working agent.
 - Sync sets the sign with the color token in the same call, only when something differs; signs move with the heading.
-- Sync also runs on `pane.agent_status_changed`, `pane.agent_detected`, `pane.closed` and `pane.moved`,
+- Sync also runs on `pane.agent_status_changed`, `pane.agent_detected`, `pane.closed`, `tab.closed` and `pane.moved`,
   so the sign follows agents that start, stop, close or move. Sync reads both `workspace list` and `agent list`.
 
 ## Left out

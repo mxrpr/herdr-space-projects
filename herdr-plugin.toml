@@ -65,6 +65,11 @@ command = ["./herdr-projects", "sync"]
 on = "pane.closed"
 command = ["./herdr-projects", "sync"]
 
+# Closing a tab sends no pane.closed or pane.exited for its panes.
+[[events]]
+on = "tab.closed"
+command = ["./herdr-projects", "sync"]
+
 [[events]]
 on = "pane.moved"
 command = ["./herdr-projects", "sync"]
