@@ -1,6 +1,8 @@
 /herdr-projects
 /.full-review/
 /herdr-projects.*
+/app/mods/projects/gpui-kit.d.ts
+/app/mods/projects/jsconfig.json
 /CLAUDE.local.md
 /.claude/
 /.worktrees/
