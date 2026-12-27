@@ -1,0 +1,125 @@
+# Projects plugin for Herdr
+
+A Herdr plugin, written in Go, that adds projects above workspaces (spaces).
+Target: Herdr 0.7.5 or later (tested on 0.7.5), Linux and macOS.
+
+## Rules
+
+- A project is only a name. It has no folder. Names are unique and not empty, with no space at either end. A new
+  name also has no bidi controls or line separators (a saved one with them still loads).
+- The user puts a space in a project. A space is in one project or in none. Nothing is guessed from folders or git.
+- `projects.json` in `HERDR_PLUGIN_CONFIG_DIR` holds an ordered list of `{"name", "color", "workspaces": [workspace ids]}`.
+  One list per herdr session, as each session numbers its spaces from w1: chosen from the socket in use
+  (`HERDR_SOCKET_PATH`, else `HERDR_SESSION`, by herdr's rule). The default socket keeps the folder itself,
+  a named session uses `sessions/<name>/`, any other socket `sockets/<hash>/`.
+  Files from the first version (`{"name","folder"}`) still load; `folder` is ignored and dropped on the next save.
+  A symlinked `projects.json` is written through: the file it points to is replaced, the link stays.
+- Spaces in no project are listed last, under "No project".
+- Project status in the popup: the counts of blocked and working spaces, else the most urgent of done, idle,
+  unknown (a status Herdr adds later) and "no agent".
+  The sidebar's status sign ranks working above blocked (see Status sign).
+- Delete removes only the project. Its spaces stay open and go to "No project".
+- The plugin never closes, renames, creates or focuses a space on its own (only `enter` in the popup focuses one).
+
+## Commands
+
+- `create <name> [color]`, `color <name> <color>`, `list`, `delete <name>`
+- `move <workspace-id> [project]`: put a space in a project; without a project, take it out. `list` shows the ids.
+- `sync`: update the sidebar. `popup`: the interactive tree (Herdr runs it). `open`: ask Herdr to open the popup.
+- Bad arguments exit with 2 and print the usage, with the color names; other errors exit with 1. A failed sync
+  after a saved change is a warning and exits with 0.
+
+## Popup
+
+Tree of projects and spaces, refreshed about every 2 seconds. `enter` jumps to a space and closes the popup, or
+folds a project. `q`, `esc` or `ctrl+c` close it.
+`n` asks for a name, then a color (see Colors); a bad or duplicate name is refused on `enter`, with the typed text kept; the field takes at most 80 characters and scrolls a long one. `d` deletes after a question: `y` deletes, any other key cancels.
+`m` on a space starts a move: pick the target project with up/down or `k`/`j` ("No project" is always offered), `enter` moves, `esc` cancels.
+While picking (move target or color) the body shows a menu instead of the tree: a title (`Move "<space>" to`,
+`Color of "<project>"`), then one line per choice, the pick highlighted, scrolled to keep it visible; the footer
+keeps only the key hints. `c` or `d` on a space or "No project", and `m` on a project, show a notice saying what
+to select, instead of doing nothing.
+`shift+up`/`K` and `shift+down`/`J` on a project move it one place up or down in the saved list (also projects
+without spaces, which have no heading in the sidebar), then sync, so the sidebar groups follow. The swap is by name
+against the file at that moment, under the store lock, so quick presses and other processes lose nothing.
+The ends are checked against the file under the lock, not against the rows on screen, which can be older: at the
+top or bottom nothing is saved or synced and a notice says `Project "x" is already first.`/`last.`; "No project" always stays last; on a space or "No project" a notice says
+what to select. No CLI command. A load that was running when an action finished is dropped and loaded again,
+so the popup never shows the order from before the action.
+Closing the popup waits for running actions ("Saving..."); if one fails, the popup stays open and shows the error.
+A second `ctrl+c` closes at once. Notices and errors wrap over several lines.
+
+## Sidebar (sync)
+
+- Order the spaces by project, in saved project order, then "No project". Keep the current relative order inside a group.
+- The first space of each group carries the token of its color (the group's name, see Colors) and its status sign
+  (see Status sign); every other space carries only `project_item` (`│`), a line above its name. Herdr indents every line of a space
+  but the first, so this lines its name up with the heading space's name.
+  With no projects saved, clear all tokens and do not reorder.
+- The user's config shows them in the first row of `rows` under `[ui.sidebar.spaces]`: the three sign tokens, the
+  nine color tokens, then `project_item` (README has the example).
+- Moving has no CLI command in 0.7.5, so it uses the socket method `workspace.move` (`workspace_id`, `insert_index`).
+  Tokens use `herdr workspace report-metadata`.
+- Move as few spaces as possible: the longest run already in order stays.
+- Of the syncs started by events, at most one waits; the others stop, as the waiting one reads the newest state.
+  Waiting for a lock ends with an error after 10 seconds.
+- An odd reply from Herdr (no list, a space without an id) is an error and changes nothing.
+- Send only calls that change something, so a sync caused by our own events ends the chain.
+- Drop saved ids whose space is closed, so an id Herdr reuses later does not land in a project.
+  An empty space list from Herdr drops nothing. Before ids are dropped, the file is copied to `projects.json.bak`.
+- Runs at startup (tokens are lost on restart), on `workspace.created`, `workspace.closed`, `workspace.moved`,
+  `workspace.reordered` (Herdr 0.9 sends it; 0.7.5 only warns about it when linking),
+  `pane.exited` (a space whose last shell exits sends no `workspace.closed`), the agent events of Status sign,
+  and after create, color, delete, move and reordering projects. After those a sync failure is only a warning: the change is already saved.
+
+## Colors
+
+- A project has an optional color from a fixed palette. No color means the default heading style.
+
+  | Color | Hex | Token |
+  | --- | --- | --- |
+  | default | `#ff79c6` | `project` |
+  | red | `#f7768e` | `project_red` |
+  | orange | `#ff9e64` | `project_orange` |
+  | yellow | `#e0af68` | `project_yellow` |
+  | green | `#9ece6a` | `project_green` |
+  | teal | `#73daca` | `project_teal` |
+  | blue | `#7aa2f7` | `project_blue` |
+  | purple | `#bb9af7` | `project_purple` |
+  | gray | `#a9b1d6` | `project_gray` |
+
+- Why one token per color: Herdr sets a token's color in the user's config, not in its value. The first sidebar row
+  lists all nine tokens, each with its `fg`; a heading space carries exactly one of them, so only that one shows.
+- "No project" always uses the default token.
+- Saved as `"color"` in `projects.json`, left out for default. An unknown color in the file is shown as default,
+  not refused, so a typo never locks the list.
+- Commands: `create <name> [color]`, `color <name> <color>` (`default` removes it). An unknown color is an error that lists the palette.
+- Popup: `n` asks for the name, then the color. `c` on a project changes its color.
+  Both pick with up/down in the menu (see Popup): each color has a `●` swatch and its name in that color; on the
+  highlighted line the swatch stays colored outside the reversed name. `enter` saves, `esc` cancels.
+  `c` starts on the current color. Project names in the tree use their color.
+- Coloring a project without open spaces says so in the message: it has no heading, so the sidebar shows no change.
+- Sync sets the right token and clears the plugin's other tokens on the same space in one call, only when something differs.
+
+## Status sign
+
+- The heading space of each group (also "No project") carries exactly one status token, from the agents in all the
+  group's spaces. With no projects saved, all are cleared like the other tokens:
+
+  | Token | Sign | Color | Meaning |
+  | --- | --- | --- | --- |
+  | `project_working` | `●` | yellow `#e0af68` | an agent is working |
+  | `project_blocked` | `!` | red `#f7768e` | an agent waits for the user |
+  | `project_done` | `✓` | green `#9ece6a` | nothing is working or blocked: finished, stopped or no agent |
+
+- Precedence: any working, else any blocked, else done (also no agent, or only unknown statuses).
+  Working beats blocked here (an active project shows as active), unlike the popup's status. It counts every agent,
+  also when one space runs a blocked and a working agent.
+- Sync sets the sign with the color token in the same call, only when something differs; signs move with the heading.
+- Sync also runs on `pane.agent_status_changed`, `pane.agent_detected`, `pane.closed` and `pane.moved`,
+  so the sign follows agents that start, stop, close or move. Sync reads both `workspace list` and `agent list`.
+
+## Left out
+
+Folders, git worktree nesting, folding projects in the sidebar (Herdr cannot), empty projects in the sidebar
+(a heading needs a space), free hex colors (Herdr needs each one in the config), nested projects.
