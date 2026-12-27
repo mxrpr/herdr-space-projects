@@ -3,6 +3,8 @@
 A Herdr plugin that groups your spaces into named projects in the sidebar and shows which
 projects have working agents.
 
+![The projects popup: each project with its spaces and what their agents do](docs/images/popup.png)
+
 - [Overview](#overview)
 - [Installation](#installation)
 - [How to use](#how-to-use)
@@ -26,18 +28,19 @@ With many spaces open, Herdr's sidebar is one long list. This plugin adds:
 - **Everything in the same popup**: create, color, reorder and delete projects, and move spaces between them.
 - **A command line** for the same work, except switching spaces and reordering projects.
 
-The sidebar then looks roughly like this:
+### Example
 
-```
-● · app
-  api
-│
-  frontend
-✓ · website
-  landing-page
-! · No project
-  scratch
-```
+The pictures show a demo with four projects and nine spaces:
+
+| Project | Spaces | In the sidebar |
+| --- | --- | --- |
+| `web-shop` (blue) | `storefront`, `checkout-api`, `admin-panel` | `●` an agent works in `storefront` |
+| `mobile-app` (green) | `ios-app`, `android-app` | `!` the agent in `ios-app` waits for you |
+| `data-platform` (purple) | `etl-jobs`, `dashboards` | `●` an agent works in `etl-jobs` |
+| `company-site` (orange) | `landing-page` | `✓` nothing working or waiting |
+| No project | `scratch` | `✓` no agent |
+
+<img src="docs/images/sidebar.png" width="240" alt="The sidebar: spaces under their projects, with a status sign for each project">
 
 A project is only a name with an optional color. It has no folder, and nothing is guessed from paths or git:
 you put each space in a project yourself. A space is in one project or in none. The plugin never closes,
@@ -142,6 +145,10 @@ rows show no space names, so do not keep them.
 3. Select a space, press `m`, pick the project and press `enter`.
 4. The project's name now shows in the sidebar, with its spaces in a tree under it.
 
+| Move a space (`m`) | Pick a color (`c`) |
+| --- | --- |
+| ![Menu that moves checkout-api to another project](docs/images/move.png) | ![Menu with the colors for web-shop](docs/images/color.png) |
+
 ### Switch between spaces
 
 1. Press `prefix+a`. The popup lists every project with its spaces under it.
@@ -219,9 +226,9 @@ herdr-projects popup                       # the popup itself; Herdr runs this
 For example:
 
 ```sh
-herdr-projects create app blue
+herdr-projects create web-shop blue
 herdr-projects list              # shows the space ids, such as w2
-herdr-projects move w2 app
+herdr-projects move w2 web-shop
 ```
 
 - **Names** must be unique and not empty, with at most 80 characters, no control characters and no space at
@@ -288,7 +295,7 @@ plain name, without tree signs.
 In `projects.json`, in the folder that `herdr plugin config-dir local.projects` prints:
 
 ```json
-[{"name": "app", "color": "blue", "workspaces": ["w2", "w5"]}, {"name": "web"}]
+[{"name": "web-shop", "color": "blue", "workspaces": ["w2", "w5"]}, {"name": "mobile-app"}]
 ```
 
 Each Herdr session has its own list, as every session numbers its spaces from `w1`:
