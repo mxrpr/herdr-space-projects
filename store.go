@@ -36,7 +36,7 @@ type projectColor struct {
 // palette is the only list of colors: the CLI, the popup and sync all read
 // it. The first entry is the default, also used for "No project".
 var palette = []projectColor{
-	{"default", "#ff79c6", "project"},
+	{"default", "#c0caf5", "project"},
 	{"red", "#f7768e", "project_red"},
 	{"orange", "#ff9e64", "project_orange"},
 	{"yellow", "#e0af68", "project_yellow"},

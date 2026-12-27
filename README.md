@@ -103,7 +103,7 @@ sidebar. The plugin cannot set them itself, as they are in your own Herdr config
        { token = "$project_working", fg = "#e0af68", bold = true },
        { token = "$project_blocked", fg = "#f7768e", bold = true },
        { token = "$project_done", fg = "#9ece6a", bold = true },
-       { token = "$project", fg = "#ff79c6" },
+       { token = "$project", fg = "#c0caf5" },
        { token = "$project_red", fg = "#f7768e" },
        { token = "$project_orange", fg = "#ff9e64" },
        { token = "$project_yellow", fg = "#e0af68" },
