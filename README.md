@@ -7,6 +7,7 @@ projects have working agents.
 
 - [Overview](#overview)
 - [Installation](#installation)
+- [Desktop app](#desktop-app)
 - [How to use](#how-to-use)
 - [Keyboard shortcuts](#keyboard-shortcuts)
 - [Command line](#command-line)
@@ -47,6 +48,16 @@ you put each space in a project yourself. A space is in one project or in none. 
 renames or creates a space, and deleting a project leaves its spaces open.
 
 ## Installation
+
+There are two versions. Choose by the Herdr you use; if you use both, install both.
+
+| You use | Install |
+| --- | --- |
+| Herdr in a terminal (`herdr`) | the plugin: the steps below |
+| The Herdr desktop app (`herdr-app`) | the mod: see [Desktop app](#desktop-app) |
+
+`herdr plugin install` changes only the terminal Herdr, also when you run it inside the desktop app.
+Everything outside the section "Desktop app" is about the terminal version.
 
 ### Requirements
 
@@ -147,6 +158,55 @@ sidebar do not need this.
 To remove the plugin, run `herdr plugin uninstall local.projects` (or `herdr plugin unlink local.projects` for a
 clone), delete the key and the rows from the config, and run `herdr server reload-config`. Without the plugin the
 rows show no space names, so do not keep them.
+
+## Desktop app
+
+The desktop app cannot run Herdr plugins, so it has its own version: a mod in JavaScript, in `app/mods/projects`.
+It replaces the Spaces list in the sidebar. It needs no Go and no build. Tested on Linux with herdr-app 0.1.21.
+
+### Install the mod
+
+Run these with the app open:
+
+```sh
+git clone https://github.com/mxrpr/herdr-mxr-project-plugin.git
+cp -r herdr-mxr-project-plugin/app/mods/projects ~/.config/herdr-app/mods/
+herdr-app do layout.clone '{"name":"main","as":"projects"}'
+perl -0pi -e 's/"mod": "sheet-side",\s*"props": \{\s*"part": "spaces"\s*\}/"mod": "projects"/' ~/.config/herdr-app/layouts/projects.json
+```
+
+The third command copies the app's `main` layout to a new one, `projects`, and switches to it. The copy is needed
+because the app overwrites its own layouts when it starts. The last command puts the mod in place of the Spaces
+list. If you already have a layout of your own, skip the third command and use your layout's file in the last one.
+
+- **Update**: `git pull` in the clone, then run the `cp` line again.
+- **Go back**: press `ctrl+shift+l` until the `main` layout shows. To remove the mod, then delete
+  `~/.config/herdr-app/layouts/projects.json` and `~/.config/herdr-app/mods/projects`.
+
+### Use the mod
+
+| To | Do |
+| --- | --- |
+| Create a project | Click the folder button next to "Projects" |
+| Go to a space | Click it |
+| Put a space in a project | Drag it onto the project or one of its spaces, or right-click it and pick the project |
+| Take a space out | Drag it onto "No project", or right-click it and pick "No project" |
+| Reorder spaces | Drag them; the line shows where the space lands (only among spaces of one machine) |
+| Fold a project | Click its name |
+| Color, reorder or delete a project | Right-click its name |
+| Rename or close a space, or use worktrees | Right-click it and pick "Space options…" |
+
+The signs, the colors and the rules for names are the same as in the terminal version. The menus also take the arrow
+keys, `enter` and `esc`.
+
+### What is different
+
+- The project list is separate: projects made in one version don't show in the other. The app saves its list under
+  `projects.list` in `~/.config/herdr-app/shared.json`.
+- There is no popup and no command line.
+- Projects can be folded in the sidebar, and a project without spaces also shows there.
+- Compared with the app's own Spaces list: git worktrees are not nested under their space, a color set on a space is
+  not shown, and there are no buttons to reconnect a machine.
 
 ## How to use
 

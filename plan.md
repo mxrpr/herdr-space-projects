@@ -150,6 +150,26 @@ A second `ctrl+c` closes at once. Notices and errors wrap over several lines.
   must match the manifest version. The tag is pushed first and `main` only after the release exists, so `main` never
   has a version without its release.
 
+## Desktop app mod
+
+The Herdr desktop app loads no Herdr plugins, so `app/mods/projects` is a second version, in JavaScript, for its
+sidebar. It shares no code or saved list with the Go program, but follows the same rules: project names, the nine
+colors, one project per space, "No project" last, the sidebar's status sign, and never closing, renaming or creating
+a space on its own. It differs in this:
+
+- The list is the app's shared value `projects.list`: `[{"name", "color", "spaces": [space ids]}]`, in sidebar order.
+  A value that is not a valid list is shown as an error, and every edit is refused until it is fixed.
+- Ids of closed spaces are kept: a space can be missing because its machine isn't connected.
+- Empty projects show, projects fold (saved per project name), and with no projects the list is plain.
+- Editing is by drag and by right-click menus. Deleting a project needs a second click.
+- Spaces are put in the sidebar's order with the app's `space.move`, only after an edit made in the mod, never when it
+  draws: a move draws again, so that could loop. The app keeps each machine's spaces together, so the order is per
+  machine, and a drop onto a space of another machine only joins its project. If a move fails, the saved change
+  stays and the app itself says so.
+- The user installs it by copying the folder and changing one block of a copy of the app's `main` layout.
+
+Left out of the mod: a popup, a command line, nested git worktrees, a space's own color, reconnecting machines.
+
 ## Left out
 
 Folders, git worktree nesting, folding projects in the sidebar (Herdr cannot), empty projects in the sidebar

@@ -7,7 +7,7 @@ behaviour updates both.
 ## Commands
 
 ```sh
-./check.sh                                           # before reporting done and before installing: gofmt, vet, tests
+./check.sh                                           # before reporting done and before installing: gofmt, vet, tests (also the app mod's, with node)
 go test -run TestStatusSign ./...                    # one test
 go build -o /dev/null .                              # compile check only
 ```
@@ -154,6 +154,24 @@ that answers with a message. Never call Herdr or the store directly from `Update
   sets a notice that says what to select. A refused project name
   is shown in `nameErr`, above the name field. Notices and errors wrap (`wrap`), and `listHeight` leaves room for
   them; if they don't fit, their end stays, as the cause comes last. `fit` cuts lines; the default footer must fit in 77 columns.
+
+## Desktop app mod
+
+`app/mods/projects` is a second version for the Herdr desktop app (`herdr-app`), which loads JavaScript mods and no
+plugins. It shares no code or data with the Go program; a change to names, colors or the sidebar sign goes in both.
+The app's API is in `~/.config/herdr-app/AGENTS.md` and `herdr.d.ts`.
+
+- **`model.js`**: all logic, with no app imports, so `node --test app/model.test.mjs` can test it. Tests stay outside
+  `mods/`, as users copy that folder.
+- **`menus.js`**: `commit` (the only way to change the list), the menus and the new project dialog. These run in overlay
+  copies of the mod, so they read the list again when they act.
+- **`main.js`**: the sidebar.
+
+`herdr-app check app/mods/projects` loads the mod once and reports errors. It writes `gpui-kit.d.ts` and `jsconfig.json`
+there: delete them, or users would copy them. It doesn't test layout or clicks. For that, open a separate app, never
+the live one: set `HERDR_APP_HOME`, `HC_SESSION`, `XDG_RUNTIME_DIR` (a short path), `XDG_STATE_HOME` and
+`XDG_CONFIG_HOME` to new places, give `WAYLAND_DISPLAY` as a full path, and unset `HC_TERMINAL_ID`, `HC_TERMINAL_SOCKET` and
+`HC_SCOPE`. Then `herdr-app shot` takes a picture of that window.
 
 ## How to add something
 

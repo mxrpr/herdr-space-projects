@@ -1,0 +1,217 @@
+// Saving the list, the space and project menus, and the new project dialog.
+import { div, svg } from "gpui-kit";
+import { h_flex, v_flex, ScrollHandle, InputState, Input } from "gpui-base";
+import { closeOverlay, notify, openOverlay, props, run, setShared, shared, spaces } from "herdr";
+import { PALETTE, addProject, apply, colorOf, moveSpace, moves, readList, removeProject, setColor, shiftProject, targetOrder } from "./model.js";
+
+export const KEY = "projects.list";
+export const icon = (name, size) => svg(`mods/workspace-chrome/${name}.svg`).size(size).flex_none();
+
+// Applies `edit` to the list as stored now (an overlay copy may be older than the sidebar),
+// saves it and puts the app's spaces in the sidebar's order. Returns why nothing was saved, or null.
+export function commit(edit, { reorder = true, drop } = {}) {
+  const { list, error } = apply(shared(KEY), edit);
+  if (error) return error;
+  setShared(KEY, list);
+  if (reorder) sortSpaces(list, drop);
+  return null;
+}
+
+// Only after our own edits, never on render: a move re-renders every mod, so sorting there could loop.
+function sortSpaces(list, drop) {
+  const sp = spaces();
+  // A failed move doesn't throw: the app reports it itself, and the saved list stays.
+  for (const move of moves(sp.map(s => s.id), targetOrder(list, sp, drop))) run("space.move", move);
+}
+
+export function warn(error) {
+  if (error) notify({ title: "Projects", body: error, level: "error" });
+}
+
+// Rows of 31 px, 5 px padding and a 1 px border around, a 24 px title and a 9 px separator; long menus scroll.
+const menuHeight = (rows, extra) => Math.min(12 + 31 * rows + extra, 340);
+
+export function openSpaceMenu(space, projects) {
+  openOverlay({ mod: "projects", kind: "popup", width: 216, height: menuHeight(projects + 3, 24 + 9), props: { menu: "space", space } });
+}
+
+export function openProjectMenu(project, index, count) {
+  const shifts = (index > 0 ? 1 : 0) + (index < count - 1 ? 1 : 0);
+  openOverlay({ mod: "projects", kind: "popup", width: 216, height: menuHeight(shifts + 1, 33 + 9), props: { menu: "project", project } });
+}
+
+export function openNewProject(space) {
+  openOverlay({ mod: "projects", kind: "dialog", width: 380, height: 230, props: { dialog: "new", space } });
+}
+
+export class Menu {
+  constructor(options, cx) {
+    this.options = options;
+    this.at = 0;
+    this.colorAt = -1;
+    this.confirm = false;
+    this.scroll = ScrollHandle.new();
+    this.focus = cx.focus_handle();
+    this.focus.focus();
+  }
+
+  close() {
+    closeOverlay(props().overlay);
+  }
+
+  act(edit, options) {
+    this.close();
+    warn(commit(edit, options));
+  }
+
+  spaceItems(list) {
+    const id = this.options.space;
+    const current = list.find(p => (p.spaces ?? []).includes(id))?.name ?? null;
+    return [
+      ...list.map(p => ({ label: p.name, dot: p.color ?? "default", checked: p.name === current,
+        action: () => this.act(l => moveSpace(l, id, p.name)) })),
+      { label: "No project", checked: current === null, action: () => this.act(l => moveSpace(l, id, null)) },
+      { label: "New project…", icon: "folder-plus", action: () => { this.close(); openNewProject(id); } },
+      { label: "Space options…", icon: "settings", separated: true, action: () => {
+        this.close();
+        openOverlay({ mod: "sheet-side", kind: "popup", width: 216, height: 260, props: { menu: "space", space: id } });
+      } },
+    ];
+  }
+
+  projectItems(list) {
+    const name = this.options.project;
+    const i = list.findIndex(p => p.name === name);
+    if (i < 0) return [];
+    return [
+      ...(i > 0 ? [{ label: "Move up", action: () => this.act(l => shiftProject(l, name, -1)) }] : []),
+      ...(i < list.length - 1 ? [{ label: "Move down", action: () => this.act(l => shiftProject(l, name, 1)) }] : []),
+      { swatches: true, action: () => {
+        if (this.colorAt >= 0) this.act(l => setColor(l, name, PALETTE[this.colorAt]), { reorder: false });
+      } },
+      { label: this.confirm ? "Delete: its spaces stay open" : "Delete project", icon: "x", separated: true, action: () => {
+        if (this.confirm) this.act(l => removeProject(l, name));
+        else this.confirm = true;
+      } },
+    ];
+  }
+
+  key(e, menu, cx) {
+    if (e.key === "escape") {
+      this.close();
+    } else if ((e.key === "up" || e.key === "down") && menu.length) {
+      this.confirm = false;
+      this.at = (this.at + (e.key === "down" ? 1 : menu.length - 1)) % menu.length;
+      this.scroll.scroll_to_item(this.at);
+    } else if (menu[this.at]?.swatches && (e.key === "left" || e.key === "right")) {
+      const n = PALETTE.length;
+      const step = e.key === "right" ? 1 : -1;
+      this.colorAt = this.colorAt < 0 && step < 0 ? n - 1 : (this.colorAt + step + n) % n;
+    } else if (e.key === "enter") {
+      menu[this.at]?.action();
+    } else return;
+    cx.stop_propagation();
+    cx.notify();
+  }
+
+  mark(t, item) {
+    if (item.icon) return icon(item.icon, 14).text_color(t.muted);
+    const box = h_flex().size(14).flex_none().items_center().justify_center();
+    return item.dot ? box.child(div().size(8).rounded(3).bg(colorOf(t, item.dot))) : box;
+  }
+
+  swatches(t, item, on, selected) {
+    return h_flex().id("projects-swatches").h(33).px(6).flex_none().items_center().rounded(7)
+      .when(on, el => el.bg(t.selected))
+      .children(PALETTE.map((name, j) => h_flex().id(`swatch-${name}`).size(20).items_center().justify_center().rounded(5)
+        .tooltip(name).cursor_pointer().hover(s => s.bg(t.hover))
+        .when(on && j === this.colorAt, el => el.border_1().border_color(t.foreground))
+        .on_click((_e, cx) => {
+          this.colorAt = j;
+          item.action();
+          cx.notify();
+        })
+        .child(h_flex().size(14).items_center().justify_center().rounded(4).bg(colorOf(t, name))
+          .when(name === selected, el => el.child(icon("check", 10).text_color(t.popover))))));
+  }
+
+  row(t, item, i, selected) {
+    const on = i === this.at;
+    if (item.swatches) return this.swatches(t, item, on, selected);
+    const row = h_flex().id(`projects-item-${i}`).h(31).px(8).gap(9).rounded(7).items_center().flex_none()
+      .text_color(t.foreground).when(on, el => el.bg(t.selected)).hover(s => s.bg(t.hover)).cursor_pointer()
+      .on_click((_e, cx) => {
+        this.at = i;
+        item.action();
+        cx.notify();
+      })
+      .child(this.mark(t, item))
+      .child(div().flex_1().truncate().child(item.label))
+      .when(Boolean(item.checked), el => el.child(icon("check", 14)));
+    if (!item.separated) return row;
+    return v_flex().flex_none().child(div().mx(7).my(4).h(1).bg(t.border)).child(row);
+  }
+
+  render(t) {
+    const { list, error } = readList(shared(KEY));
+    if (error) return div().size_full().p(10).bg(t.popover).text_size(12).text_color(t.blocked).child(error);
+    const space = this.options.menu === "space";
+    const menu = space ? this.spaceItems(list) : this.projectItems(list);
+    const color = list.find(p => p.name === this.options.project)?.color;
+    const selected = PALETTE.includes(color) ? color : "default";
+    return v_flex().id("projects-menu").track_focus(this.focus).size_full().p(5).bg(t.popover).text_size(12.8)
+      .on_key_down((e, cx) => this.key(e, menu, cx))
+      .when(space, el => el.child(h_flex().h(24).px(8).flex_none().items_center().text_size(11.5).text_color(t.dim).child("Move to")))
+      .child(v_flex().id("projects-menu-items").flex_1().min_h(0).overflow_y_scrollbar().mode("hover").track_scroll(this.scroll)
+        .children(menu.map((item, i) => this.row(t, item, i, selected))));
+  }
+}
+
+// The new project dialog, after the shipped prompt. A refused name stays, with the reason under it.
+export class NewProject {
+  constructor(options, cx) {
+    this.space = options.space ?? null;
+    this.error = null;
+    this.input = InputState.new({ value: "" });
+    this.input.on("change", (_e, cx) => { this.error = null; cx.notify(); });
+    this.input.on("submit", (_e, cx) => { this.submit(); cx?.notify(); });
+    this.inputFocused = true;
+    this.input.on("focus", (_e, cx) => { this.inputFocused = true; cx.notify(); });
+    this.input.on("blur", (_e, cx) => { this.inputFocused = false; cx.notify(); });
+    this.input.focus();
+    this.handle = cx.focus_handle();
+  }
+
+  submit() {
+    const name = this.input.value().trim();
+    const space = this.space;
+    this.error = commit(list => {
+      const next = addProject(list, name);
+      return space ? moveSpace(next, space, name) : next;
+    }, { reorder: Boolean(space) });
+    if (!this.error) closeOverlay(props().overlay);
+  }
+
+  render(t) {
+    const button = (id, text, primary, action) => h_flex().id(id).h(32).px(14).items_center().rounded(8)
+      .border_1().border_color(primary ? t.solid : t.input).bg(primary ? t.solid : t.raised)
+      .text_color(primary ? t.solid_foreground : t.foreground).text_size(12.5).font_medium().cursor_pointer()
+      .hover(s => s.opacity(0.88)).on_click(action).child(text);
+    return v_flex().id("projects-new").track_focus(this.handle)
+      .on_key_down((e, cx) => {
+        if (e.key !== "escape") return;
+        closeOverlay(props().overlay);
+        cx.stop_propagation();
+      })
+      .w_full().min_h(0).p(18).bg(t.popover).text_color(t.foreground)
+      .child(h_flex().items_center().child(div().flex_1().text_size(15).font_semibold().child("New project"))
+        .child(div().text_size(11).text_color(t.dim).child("Esc")))
+      .child(div().pt(16).pb(7).text_size(11.5).text_color(t.dim).child("Name"))
+      .child(Input.new(this.input).h(36).px(10).rounded(9).border_1().border_color(this.inputFocused ? t.accent : t.input)
+        .bg(t.background).text_size(12.8).text_color(t.foreground))
+      .when(Boolean(this.error), el => el.child(div().pt(6).text_size(11.5).text_color(t.blocked).child(this.error)))
+      .child(h_flex().pt(20).gap(8).justify_end()
+        .child(button("pn-cancel", "Cancel", false, () => closeOverlay(props().overlay)))
+        .child(button("pn-create", "Create", true, (_e, cx) => { this.submit(); cx.notify(); })));
+  }
+}

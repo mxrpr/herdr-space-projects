@@ -9,3 +9,8 @@ if [ -n "$unformatted" ]; then
 fi
 go vet ./...
 go test -race ./...
+if command -v node >/dev/null 2>&1; then
+	node --test app/model.test.mjs
+else
+	echo "node not found: skipped the app mod's tests" >&2
+fi
