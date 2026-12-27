@@ -21,6 +21,12 @@ export function checkName(name) {
   return null;
 }
 
+// Text as shown: without control characters, bidi controls and line separators, like clean in
+// main.go. Other format characters stay: the zero width joiner in a joined emoji is one.
+export function clean(text) {
+  return text.replace(/[\p{Cc}\p{Bidi_Control}\p{Zl}\p{Zp}]/gu, "");
+}
+
 // A saved name with these still loads; a new one is refused.
 export function checkNewName(name, list) {
   const error = checkName(name);
@@ -34,7 +40,7 @@ export function checkNewName(name, list) {
 // and every edit is refused then, so it is never overwritten.
 export function readList(value) {
   if (value === undefined || value === null) return { list: [] };
-  const bad = why => ({ list: null, error: `The saved project list is not valid (${why}). Edits are off until it is fixed.` });
+  const bad = why => ({ list: null, error: `The saved project list is not valid (${why}). Edits are off until projects.list in the app's shared.json is fixed.` });
   if (!Array.isArray(value)) return bad("not a list");
   const names = new Set();
   for (const [i, p] of value.entries()) {
@@ -69,7 +75,15 @@ export function addProject(list, name) {
   return [...list, { name, spaces: [] }];
 }
 
+// The index of project `name`; a name not in the list throws.
+function indexOf(list, name) {
+  const i = list.findIndex(p => p.name === name);
+  if (i < 0) throw new Error(`There is no project "${clean(name)}".`);
+  return i;
+}
+
 export function setColor(list, name, color) {
+  indexOf(list, name);
   return list.map(p => {
     if (p.name !== name) return p;
     const { color: _old, ...rest } = p;
@@ -78,15 +92,16 @@ export function setColor(list, name, color) {
 }
 
 export function shiftProject(list, name, delta) {
-  const i = list.findIndex(p => p.name === name);
+  const i = indexOf(list, name);
   const j = i + delta;
-  if (i < 0 || j < 0 || j >= list.length) return list;
+  if (j < 0 || j >= list.length) return list;
   const next = [...list];
   [next[i], next[j]] = [next[j], next[i]];
   return next;
 }
 
 export function removeProject(list, name) {
+  indexOf(list, name);
   return list.filter(p => p.name !== name);
 }
 
@@ -94,7 +109,7 @@ export function removeProject(list, name) {
 // so it is in one at most; ids of other spaces stay, also of closed ones (they may be on a
 // machine that isn't loaded).
 export function moveSpace(list, id, project) {
-  if (project !== null && !list.some(p => p.name === project)) throw new Error(`There is no project "${project}".`);
+  if (project !== null) indexOf(list, project);
   return list.map(p => {
     const spaces = (p.spaces ?? []).filter(s => s !== id);
     return { ...p, spaces: p.name === project ? [...spaces, id] : spaces };
@@ -123,20 +138,20 @@ export function projectStatus(ids, agents) {
   return "done";
 }
 
-// A space's connector in the tree: blocked wins in one space, as in the terminal plugin.
-export function spaceSign(id, agents) {
+// A space's sign in the tree, or null: blocked wins in one space, as in the terminal plugin.
+export function spaceStatus(id, agents) {
   const seen = new Set(agents.filter(a => a.space === id).map(a => a.status));
-  if (seen.has("blocked")) return "!";
-  if (seen.has("working")) return "●";
-  return "─";
+  if (seen.has("blocked")) return "blocked";
+  if (seen.has("working")) return "working";
+  return null;
 }
 
-// The dim text after a space's name: its branch unless usual (main, master) or its name,
-// and the machine of a remote space.
+// The dim text after a space's name: the machine of a remote space first, so a long branch
+// can't truncate it away, then the branch unless usual (main, master) or its name.
 export function tail(space) {
   const branch = space.branch ?? "";
   const usual = ["main", "master", space.name.toLowerCase()].includes(branch.toLowerCase());
-  return [usual ? "" : branch, space.machine ?? ""].filter(Boolean).join(" · ");
+  return clean([space.machine ?? "", usual ? "" : branch].filter(Boolean).join(" · "));
 }
 
 // The app's space order that matches the sidebar for `list`. The app keeps each machine's

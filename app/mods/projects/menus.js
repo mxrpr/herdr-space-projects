@@ -2,7 +2,7 @@
 import { div, svg } from "gpui-kit";
 import { h_flex, v_flex, ScrollHandle, InputState, Input } from "gpui-base";
 import { closeOverlay, notify, openOverlay, props, run, setShared, shared, spaces } from "herdr";
-import { PALETTE, addProject, apply, colorOf, moveSpace, moves, readList, removeProject, setColor, shiftProject, targetOrder } from "./model.js";
+import { PALETTE, addProject, apply, clean, colorOf, moveSpace, moves, readList, removeProject, setColor, shiftProject, targetOrder } from "./model.js";
 
 export const KEY = "projects.list";
 export const icon = (name, size) => svg(`mods/workspace-chrome/${name}.svg`).size(size).flex_none();
@@ -20,6 +20,8 @@ export function commit(edit, { reorder = true, drop } = {}) {
 // Only after our own edits, never on render: a move re-renders every mod, so sorting there could loop.
 function sortSpaces(list, drop) {
   const sp = spaces();
+  // shortcut: a move that loses to a simultaneous layout change on another screen isn't retried; the next edit
+  // repairs it, retry if users see spaces left out of order.
   // A failed move doesn't throw: the app reports it itself, and the saved list stays.
   for (const move of moves(sp.map(s => s.id), targetOrder(list, sp, drop))) run("space.move", move);
 }
@@ -32,7 +34,9 @@ export function warn(error) {
 const menuHeight = (rows, extra) => Math.min(12 + 31 * rows + extra, 340);
 
 export function openSpaceMenu(space, projects) {
-  openOverlay({ mod: "projects", kind: "popup", width: 216, height: menuHeight(projects + 3, 24 + 9), props: { menu: "space", space } });
+  // An invalid list leaves one item, under its error: up to 8 lines of 12 px text, 20 px each, and 10 px padding.
+  const height = readList(shared(KEY)).error ? menuHeight(1, 9 + 170) : menuHeight(projects + 3, 24 + 9);
+  openOverlay({ mod: "projects", kind: "popup", width: 216, height, props: { menu: "space", space } });
 }
 
 export function openProjectMenu(project, index, count) {
@@ -64,18 +68,21 @@ export class Menu {
     warn(commit(edit, options));
   }
 
+  // With no list (it is invalid) only the space options, which don't edit it.
   spaceItems(list) {
     const id = this.options.space;
+    const options = { label: "Space options…", icon: "settings", separated: true, action: () => {
+      this.close();
+      openOverlay({ mod: "sheet-side", kind: "popup", width: 216, height: 260, props: { menu: "space", space: id } });
+    } };
+    if (!list) return [options];
     const current = list.find(p => (p.spaces ?? []).includes(id))?.name ?? null;
     return [
-      ...list.map(p => ({ label: p.name, dot: p.color ?? "default", checked: p.name === current,
+      ...list.map(p => ({ label: clean(p.name), dot: p.color ?? "default", checked: p.name === current,
         action: () => this.act(l => moveSpace(l, id, p.name)) })),
       { label: "No project", checked: current === null, action: () => this.act(l => moveSpace(l, id, null)) },
       { label: "New project…", icon: "folder-plus", action: () => { this.close(); openNewProject(id); } },
-      { label: "Space options…", icon: "settings", separated: true, action: () => {
-        this.close();
-        openOverlay({ mod: "sheet-side", kind: "popup", width: 216, height: 260, props: { menu: "space", space: id } });
-      } },
+      options,
     ];
   }
 
@@ -124,7 +131,7 @@ export class Menu {
     return h_flex().id("projects-swatches").h(33).px(6).flex_none().items_center().rounded(7)
       .when(on, el => el.bg(t.selected))
       .children(PALETTE.map((name, j) => h_flex().id(`swatch-${name}`).size(20).items_center().justify_center().rounded(5)
-        .tooltip(name).cursor_pointer().hover(s => s.bg(t.hover))
+        .accessibility_label(name).tooltip(name).cursor_pointer().hover(s => s.bg(t.hover))
         .when(on && j === this.colorAt, el => el.border_1().border_color(t.foreground))
         .on_click((_e, cx) => {
           this.colorAt = j;
@@ -154,14 +161,15 @@ export class Menu {
 
   render(t) {
     const { list, error } = readList(shared(KEY));
-    if (error) return div().size_full().p(10).bg(t.popover).text_size(12).text_color(t.blocked).child(error);
     const space = this.options.menu === "space";
+    if (error && !space) return div().size_full().p(10).bg(t.popover).text_size(12).text_color(t.blocked).child(error);
     const menu = space ? this.spaceItems(list) : this.projectItems(list);
-    const color = list.find(p => p.name === this.options.project)?.color;
+    const color = list?.find(p => p.name === this.options.project)?.color;
     const selected = PALETTE.includes(color) ? color : "default";
     return v_flex().id("projects-menu").track_focus(this.focus).size_full().p(5).bg(t.popover).text_size(12.8)
       .on_key_down((e, cx) => this.key(e, menu, cx))
-      .when(space, el => el.child(h_flex().h(24).px(8).flex_none().items_center().text_size(11.5).text_color(t.dim).child("Move to")))
+      .when(Boolean(error), el => el.child(div().flex_none().p(5).text_size(12).text_color(t.blocked).child(error)))
+      .when(space && !error, el => el.child(h_flex().h(24).px(8).flex_none().items_center().text_size(11.5).text_color(t.dim).child("Move to")))
       .child(v_flex().id("projects-menu-items").flex_1().min_h(0).overflow_y_scrollbar().mode("hover").track_scroll(this.scroll)
         .children(menu.map((item, i) => this.row(t, item, i, selected))));
   }

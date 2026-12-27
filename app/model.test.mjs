@@ -2,8 +2,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  addProject, apply, checkName, checkNewName, colorOf, group, moveSpace, moves, projectStatus, readFolded,
-  readList, removeProject, setColor, shiftProject, spaceSign, tail, targetOrder,
+  PALETTE, addProject, apply, checkName, checkNewName, clean, colorOf, group, moveSpace, moves, projectStatus, readFolded,
+  readList, removeProject, setColor, shiftProject, spaceStatus, tail, targetOrder,
 } from "./mods/projects/model.js";
 
 const sp = (id, machine = null, more = {}) => ({ id, name: id, machine, branch: null, ...more });
@@ -42,20 +42,27 @@ test("project status: working, else blocked, else done; only its own spaces coun
   assert.equal(projectStatus(set, []), "done");
 });
 
-test("space sign: blocked wins over working in one space", () => {
+test("space status: blocked wins over working in one space", () => {
   const ag = [{ space: "w1", status: "working" }, { space: "w1", status: "blocked" }, { space: "w2", status: "working" }, { space: "w3", status: "done" }];
-  assert.equal(spaceSign("w1", ag), "!");
-  assert.equal(spaceSign("w2", ag), "●");
-  assert.equal(spaceSign("w3", ag), "─");
-  assert.equal(spaceSign("w4", ag), "─");
+  assert.equal(spaceStatus("w1", ag), "blocked");
+  assert.equal(spaceStatus("w2", ag), "working");
+  assert.equal(spaceStatus("w3", ag), null);
+  assert.equal(spaceStatus("w4", ag), null);
 });
 
-test("tail hides main, master and a branch equal to the name, and adds the machine", () => {
+test("tail hides main, master and a branch equal to the name, and puts the machine first", () => {
   assert.equal(tail(sp("api", null, { branch: "main" })), "");
   assert.equal(tail(sp("api", null, { branch: "Master" })), "");
   assert.equal(tail(sp("api", null, { branch: "API" })), "");
-  assert.equal(tail(sp("api", "vps", { branch: "fix-1" })), "fix-1 · vps");
+  assert.equal(tail(sp("API", null, { branch: "api" })), "");
+  assert.equal(tail(sp("api", "vps", { branch: "fix-1" })), "vps · fix-1");
   assert.equal(tail(sp("api", "vps")), "vps");
+  assert.equal(tail(sp("api", "v\u202eps", { branch: "f\u2028ix" })), "vps · fix");
+});
+
+test("clean drops control characters, bidi controls and line separators, and keeps other format characters", () => {
+  assert.equal(clean("a\tb\u0085c\u202ed\u2066e\u2028f\u2029g"), "abcdefg");
+  assert.equal(clean("👩\u200d💻"), "👩\u200d💻");
 });
 
 test("name checks", () => {
@@ -76,6 +83,9 @@ test("name checks", () => {
   assert.equal(checkNewName("a\u202eb", list), "The name has bidi controls or line separators.");
   assert.equal(checkNewName("a\u2028b", list), "The name has bidi controls or line separators.");
   assert.equal(checkNewName("a\u2029b", list), "The name has bidi controls or line separators.");
+  assert.equal(checkNewName("a\u2066b", list), "The name has bidi controls or line separators.");
+  assert.equal(checkName("app\u00a0"), "The name starts or ends with a space.");
+  assert.equal(checkName("\u3000app"), "The name starts or ends with a space.");
   assert.equal(checkNewName("", list), "The name is empty.");
   // A saved name with a bidi control still loads.
   assert.equal(readList([{ name: "a\u202eb" }]).error, undefined);
@@ -90,8 +100,9 @@ test("readList takes a missing value as empty and refuses anything else that isn
     [{ name: "a", color: 3 }], [{ name: "a", spaces: "w1" }], [{ name: "a", spaces: [1] }]]) {
     const r = readList(bad);
     assert.equal(r.list, null, JSON.stringify(bad));
-    assert.match(r.error, /not valid/);
+    assert.match(r.error, /not valid.*projects\.list in the app's shared\.json/);
   }
+  assert.match(readList([{ name: "a" }, { name: "" }]).error, /\(project 2: The name is empty\.\)/);
 });
 
 test("edits return new lists and leave their input alone", () => {
@@ -112,9 +123,28 @@ test("edits return new lists and leave their input alone", () => {
   assert.deepEqual(list, frozen());
 });
 
+test("edits on a project that isn't in the list are refused", () => {
+  for (const edit of [l => setColor(l, "gone", "red"), l => shiftProject(l, "gone", 1), l => removeProject(l, "gone"),
+    l => moveSpace(l, "w1", "gone")])
+    assert.deepEqual(apply([{ name: "a" }, { name: "b" }], edit), { error: 'There is no project "gone".' });
+  assert.deepEqual(apply([{ name: "a" }], l => moveSpace(l, "w1", "x\u202ey")), { error: 'There is no project "xy".' });
+});
+
+test("edits keep fields they don't know", () => {
+  const list = [{ name: "a", icon: "x", spaces: [] }, { name: "b", icon: "y" }];
+  assert.deepEqual(setColor(list, "a", "red"), [{ name: "a", icon: "x", color: "red", spaces: [] }, { name: "b", icon: "y" }]);
+  assert.deepEqual(moveSpace(list, "w1", "a"), [{ name: "a", icon: "x", spaces: ["w1"] }, { name: "b", icon: "y", spaces: [] }]);
+});
+
 test("moveSpace takes a duplicated id out of every project and keeps closed ids", () => {
   const list = [{ name: "a", spaces: ["w1", "closed"] }, { name: "b", spaces: ["w1"] }, { name: "c" }];
   assert.deepEqual(moveSpace(list, "w1", "c").map(p => p.spaces), [["closed"], [], ["w1"]]);
+});
+
+test("colors: every palette name has its own theme color", () => {
+  const t = { foreground: "FG", ansi1: "RED", ansi2: "GREEN", ansi3: "YELLOW", ansi4: "BLUE", ansi5: "PURPLE", ansi6: "TEAL", muted: "GRAY" };
+  assert.deepEqual(PALETTE.map(name => [name, colorOf(t, name)]), [["default", "FG"], ["red", "RED"], ["orange", "#d9772b"],
+    ["yellow", "YELLOW"], ["green", "GREEN"], ["teal", "TEAL"], ["blue", "BLUE"], ["purple", "PURPLE"], ["gray", "GRAY"]]);
 });
 
 test("colorOf maps names to theme colors; unknown is the default", () => {
@@ -127,10 +157,16 @@ test("colorOf maps names to theme colors; unknown is the default", () => {
   assert.match(colorOf(t, "orange"), /^#[0-9a-f]{6}$/);
 });
 
-test("target order keeps each machine's block, local first, in group order", () => {
+test("target order keeps each machine's block, in group order", () => {
   const spaces = [sp("l1"), sp("l2"), sp("l3"), sp("v1", "vps"), sp("v2", "vps")];
   const list = [{ name: "a", spaces: ["v2", "l3"] }, { name: "b", spaces: ["l1", "v1"] }];
   assert.deepEqual(targetOrder(list, spaces), ["l3", "l1", "l2", "v2", "v1"]);
+});
+
+test("target order keeps the local block first when the first project is remote", () => {
+  const spaces = [sp("l1"), sp("l2"), sp("v1", "vps")];
+  const list = [{ name: "a", spaces: ["v1"] }, { name: "b", spaces: ["l2"] }];
+  assert.deepEqual(targetOrder(list, spaces), ["l2", "l1", "v1"]);
 });
 
 test("target order places a dropped space before or after the one it was dropped on", () => {

@@ -3,12 +3,11 @@
 import { View, div } from "gpui-kit";
 import { h_flex, v_flex, ScrollHandle } from "gpui-base";
 import { agents, checking, layout, props, run, shared, spaces, theme } from "herdr";
-import { SIGNS, colorOf, group, moveSpace, projectStatus, readFolded, readList, spaceSign, tail } from "./model.js";
+import { SIGNS, clean, colorOf, group, moveSpace, projectStatus, readFolded, readList, spaceStatus, tail } from "./model.js";
 import { KEY, Menu, NewProject, commit, icon, openNewProject, openProjectMenu, openSpaceMenu, warn } from "./menus.js";
 
 const FOLDED = "projects.folded";
 const RAIL_CELL = 32;
-const SIGN_TONES = { "●": "working", "!": "blocked" };
 // The shipped sidebar's threshold: narrower, it is a rail of single cells.
 const narrowWidth = () => {
   const px = findNode(layout(), "sidebar")?.size?.px;
@@ -33,24 +32,33 @@ export default class Projects extends View {
     this.scroll = ScrollHandle.new();
     this.pressed = null; // the space being dragged
     this.over = null; // where it would land: { space: id } or { project: name, null for No project }
-    this.activeAt = -1; // the active space's line in the list, -1 when not drawn
-    this.underHeading = false; // that line shares one list child with the heading above it
+    this.activeAt = -1; // the list child that holds the active space, -1 when not drawn
   }
 
   button(t, id, glyph, label, action) {
     return h_flex().id(id).size(26).flex_none().items_center().justify_center().rounded(7)
-      .text_color(t.dim).hover(s => s.bg(t.hover).text_color(t.foreground)).cursor_pointer().tooltip(label)
+      .text_color(t.dim).hover(s => s.bg(t.hover).text_color(t.foreground)).cursor_pointer().accessibility_label(label).tooltip(label)
       .on_mouse_down("left", (_e, cx) => cx.stop_propagation()).on_click(action).child(icon(glyph, 15));
   }
 
-  toggle(list, name, cx) {
+  saveFolded() {
+    if (!checking()) localStorage.setItem(FOLDED, JSON.stringify([...this.folded]));
+  }
+
+  toggle(name, cx) {
     if (this.folded.has(name)) this.folded.delete(name);
     else this.folded.add(name);
-    // Names of deleted projects go here, so the stored set stays as small as the list.
-    const names = new Set([null, ...list.map(p => p.name)]);
-    this.folded = new Set([...this.folded].filter(k => names.has(k)));
-    if (!checking()) localStorage.setItem(FOLDED, JSON.stringify([...this.folded]));
+    this.saveFolded();
     cx.notify();
+  }
+
+  // Drops the names of deleted projects, so a new project with one of them starts open.
+  pruneFolded(list) {
+    const names = new Set([null, ...list.map(p => p.name)]);
+    const kept = [...this.folded].filter(k => names.has(k));
+    if (kept.length === this.folded.size) return;
+    this.folded = new Set(kept);
+    this.saveFolded();
   }
 
   cancel(cx) {
@@ -80,7 +88,7 @@ export default class Projects extends View {
     const over = this.pressed !== null && this.over && "project" in this.over && this.over.project === name;
     return h_flex().id(`project-${index}`).h(30).flex_none().px(8).gap(7).items_center().rounded(7).cursor_pointer()
       .when(over, el => el.bg(t.hover)).hover(s => s.bg(t.hover))
-      .on_click((_e, cx) => this.toggle(list, name, cx))
+      .on_click((_e, cx) => this.toggle(name, cx))
       .on_mouse_move((_e, cx) => this.dragOver({ project: name }, cx))
       .on_mouse_up("left", (_e, cx) => {
         const from = this.endDrag(cx);
@@ -91,7 +99,7 @@ export default class Projects extends View {
       .child(div().flex_1().min_w(0).truncate()
         .when(index >= 0, el => el.font_bold().text_color(colorOf(t, g.project.color)))
         .when(index < 0, el => el.font_medium().text_color(t.dim))
-        .child(name ?? "No project"))
+        .child(name === null ? "No project" : clean(name)))
       .child(div().flex_none().text_color(t[status]).child(SIGNS[status]));
   }
 
@@ -113,8 +121,7 @@ export default class Projects extends View {
 
   // One space under its project: its tree line, sign, name and branch. `project` is undefined with no projects at all.
   space(t, s, last, project, flat, ag) {
-    const sign = spaceSign(s.id, ag);
-    const busy = sign in SIGN_TONES; // else the tree line runs on to the name
+    const status = spaceStatus(s.id, ag); // with none, the tree line runs on to the name
     const text = tail(s);
     const at = flat.indexOf(s);
     const from = flat.findIndex(f => f.id === this.pressed);
@@ -142,10 +149,10 @@ export default class Projects extends View {
       })
       .on_mouse_down("right", () => openSpaceMenu(s.id, this.projectCount))
       .child(h_flex().gap(6).items_center()
-        .when(project !== undefined, el => el.child(this.branch(t, last, busy ? 9 : 25)))
-        .when(busy || project === undefined, el => el.child(h_flex().w(10).flex_none().justify_center()
-          .when(busy, slot => slot.text_color(t[SIGN_TONES[sign]]).child(sign))))
-        .child(div().flex_initial().min_w(48).truncate().text_color(s.active ? t.foreground : t.muted).child(s.name))
+        .when(project !== undefined, el => el.child(this.branch(t, last, status ? 9 : 25)))
+        .when(Boolean(status) || project === undefined, el => el.child(h_flex().w(10).flex_none().justify_center()
+          .when(Boolean(status), slot => slot.text_color(t[status]).child(SIGNS[status]))))
+        .child(div().flex_initial().min_w(48).truncate().text_color(s.active ? t.foreground : t.muted).child(clean(s.name)))
         .child(h_flex().flex_auto().min_w(0).justify_end().text_size(11.5).text_color(t.dim)
           .when(Boolean(text), el => el.child(div().min_w(0).max_w(110).truncate().tooltip(text).child(text)))));
   }
@@ -154,20 +161,16 @@ export default class Projects extends View {
     const flat = groups.flatMap(g => g.spaces);
     const out = [];
     this.activeAt = -1;
-    this.underHeading = false;
     for (const g of groups) {
       const name = g.project?.name ?? null;
       if (list.length) out.push(this.heading(t, list, g, ag));
       if (list.length && this.folded.has(name)) continue;
       g.spaces.forEach((s, k) => {
         let row = this.space(t, s, k === g.spaces.length - 1, list.length ? name : undefined, flat, ag);
-        if (s.active) {
-          this.activeAt = out.length;
-          this.underHeading = k === 0 && list.length > 0;
-          // One child, so that scrolling to the space shows its project's name too.
-          if (this.underHeading) row = v_flex().flex_none().child(out.pop()).child(row);
-        }
+        // One child, so that scrolling to the space shows its project's name too.
+        if (s.active && k === 0 && list.length) row = v_flex().flex_none().child(out.pop()).child(row);
         out.push(row);
+        if (s.active) this.activeAt = out.length - 1;
       });
     }
     return out;
@@ -176,32 +179,35 @@ export default class Projects extends View {
   rail(t, list, groups) {
     const out = [];
     this.activeAt = -1;
-    this.underHeading = false;
     for (const g of groups) for (const s of g.spaces) {
       if (s.active) this.activeAt = out.length;
-      const where = list.length ? `${g.project?.name ?? "No project"} / ${s.name}` : s.name;
+      const name = list.length ? `${g.project?.name ?? "No project"} / ${s.name}` : s.name;
+      const where = clean(s.machine ? `${name} · ${s.machine}` : name);
       out.push(h_flex().flex_none().justify_center().child(h_flex().id(`space-${s.id}`).w(RAIL_CELL).h(26).rounded(6)
         .justify_center().items_center()
         .when(s.active, el => el.bg(t.selected))
         .when(!s.active, el => el.hover(st => st.bg(t.hover)))
         .on_click(() => run("space.select", { id: s.id }))
         .on_mouse_down("right", () => openSpaceMenu(s.id, this.projectCount))
-        .tooltip(where)
+        .accessibility_label(where).tooltip(where)
         .child(div().font_bold().text_color(g.project ? colorOf(t, g.project.color) : t.muted)
-          .child([...s.name][0]?.toUpperCase() ?? "?"))));
+          .child([...clean(s.name)][0]?.toUpperCase() ?? "?"))));
     }
     return out;
   }
 
   reveal() {
-    if (this.activeAt >= 0) this.scroll.scroll_to_item(this.activeAt - (this.underHeading ? 1 : 0));
+    if (this.activeAt >= 0) this.scroll.scroll_to_item(this.activeAt);
   }
 
   render() {
     const t = theme();
     if (this.menu) return this.menu.render(t);
     if (this.dialog) return this.dialog.render(t);
-    const { list, error } = readList(shared(KEY));
+    const value = shared(KEY);
+    const { list, error } = readList(value);
+    // Not while the list is missing or invalid: either would drop every fold.
+    if (value !== undefined && list) this.pruneFolded(list);
     const projects = list ?? [];
     this.projectCount = projects.length;
     const sp = spaces();
@@ -209,9 +215,11 @@ export default class Projects extends View {
     const narrow = narrowWidth();
     const rows = narrow ? this.rail(t, projects, groups) : this.rows(t, projects, groups, agents());
     const active = sp.find(s => s.active)?.id;
-    if (active !== this.revealed || this.activeAt !== this.revealedAt || this.narrow !== narrow) {
+    const drawn = this.activeAt >= 0;
+    // Not when only its line moves: folding a project would scroll the list away from the mouse.
+    if (active !== this.revealed || drawn !== this.wasDrawn || this.narrow !== narrow) {
       this.revealed = active;
-      this.revealedAt = this.activeAt;
+      this.wasDrawn = drawn;
       this.narrow = narrow;
       this.reveal();
     }

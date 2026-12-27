@@ -38,7 +38,8 @@ With many spaces open, Herdr's sidebar is one long list. The terminal plugin add
 - **Everything in the same popup**: create, color, reorder and delete projects, and move spaces between them.
 - **A command line** for the same work, except switching spaces and reordering projects.
 
-The desktop app's mod puts the same projects, colors and signs in the app's sidebar, where you work with the mouse.
+The desktop app's mod also groups spaces into colored projects with a status sign, in the app's sidebar, where you work
+with the mouse. It keeps its own list of projects.
 See [Desktop app](#desktop-app).
 
 ### Example
@@ -179,7 +180,9 @@ It replaces the Spaces list in the sidebar with your projects.
 ### Install the mod
 
 You need the Herdr desktop app (tested with herdr-app 0.1.21 on Linux), `git` and `perl`. No Go and no build. Open the
-app, then run these commands in a terminal:
+app, then run these commands in a terminal. If `herdr-app` is not found, use `~/.local/bin/herdr-app`.
+
+A mod runs with all your rights, as any program you start, so read its code before you install or update it.
 
 1. Download this repository and copy the mod into the app's folder:
 
@@ -199,16 +202,40 @@ app, then run these commands in a terminal:
 
    ```sh
    perl -0pi -e 's/"mod": "sheet-side",\s*"props": \{\s*"part": "spaces"\s*\}/"mod": "projects"/' ~/.config/herdr-app/layouts/projects.json
+   grep '"mod": "projects"' ~/.config/herdr-app/layouts/projects.json
    ```
+
+   The second command must print a line. If it prints nothing, the layout has no Spaces list in the expected form (for
+   example, after an app update) and was not changed.
 
 The sidebar now says "Projects" instead of "Spaces". There is no restart.
 
 - **You already have a layout of your own**: skip step 2 and use your layout's file in step 3.
 - **It still says "Spaces"**: press `ctrl+shift+l` until the `projects` layout shows. If that doesn't help, run
   `herdr-app status`, which lists errors.
-- **Update**: run `git pull` in the clone, then the `cp` line again.
+- **Update the mod**: in the folder where you ran step 1, run:
+
+  ```sh
+  git -C herdr-mxr-project-plugin pull
+  cp -r herdr-mxr-project-plugin/app/mods/projects ~/.config/herdr-app/mods/
+  ```
+
+  Then run `herdr-app status`: `errors` must be empty. If it isn't, go back to the version before the last pull:
+
+  ```sh
+  git -C herdr-mxr-project-plugin restore --source=ORIG_HEAD app/mods/projects
+  cp -r herdr-mxr-project-plugin/app/mods/projects ~/.config/herdr-app/mods/
+  git -C herdr-mxr-project-plugin restore app/mods/projects
+  ```
+
+- **It stops working after an app update**: run `herdr-app status` to see the error, update the mod as above, and if that
+  doesn't help, go back to the `main` layout as below.
+- **Update the layout**: the app never updates your copy, so changes that a new app version makes to `main` don't show
+  in it. To get them, do steps 2 and 3 again with a new name, such as `projects-2`, in both commands. Changes you made
+  to the old copy stay there.
 - **Go back**: press `ctrl+shift+l` until the `main` layout shows. To remove the mod, then delete
-  `~/.config/herdr-app/layouts/projects.json` and `~/.config/herdr-app/mods/projects`.
+  `~/.config/herdr-app/layouts/projects.json` and `~/.config/herdr-app/mods/projects`. Your project list stays in
+  `~/.config/herdr-app/shared.json`, under `projects.list`, so it is back if you install the mod again.
 
 ### Use the mod
 
@@ -224,23 +251,32 @@ project.
 | Create a project | Click the folder button next to "Projects" |
 | Go to a space | Click it |
 | Put a space in a project | Drag it onto the project or one of its spaces, or right-click it and pick the project |
-| Take a space out | Drag it onto "No project", or right-click it and pick "No project" |
+| Take a space out | Right-click it and pick "No project", or drag it onto "No project" (shown only when a space has no project) |
 | Reorder spaces | Drag them; the line shows where the space lands (only among spaces of one machine) |
 | Fold a project | Click its name |
 | Color, reorder or delete a project | Right-click its name |
 | Rename or close a space, or use worktrees | Right-click it and pick "Space options…" |
 
-The signs, the colors and the rules for names are the same as in the terminal version. The menus also take the arrow
-keys, `enter` and `esc`.
+The signs, the color names and the rules for project names are the same as in the terminal version; the app's theme sets
+the exact colors. The menus also take the arrow keys, `enter` and `esc`.
+
+If you make the sidebar narrow, it shows one letter per space, in the color of its project; point at it to see the names.
+There you can select a space or right-click it, but not drag or fold, and no signs show.
 
 ### What is different
 
 - The project list is separate: projects made in one version don't show in the other. The app saves its list under
   `projects.list` in `~/.config/herdr-app/shared.json`.
 - There is no popup and no command line.
+- The app's own keys, such as `alt-1` to `alt-9` for a space, follow the app's order, which can differ from the sidebar.
+  The mod matches the two only when you change something in it, and the app always keeps the spaces of one machine
+  together. So with spaces on several machines, or after a change made outside the mod, a key can go to another space
+  than you expect.
 - Projects can be folded in the sidebar, and a project without spaces also shows there.
-- Compared with the app's own Spaces list: git worktrees are not nested under their space, a color set on a space is
-  not shown, and there are no buttons to reconnect a machine.
+- Compared with the app's own Spaces list: git worktrees are not nested under their space, and a color set on a space
+  (also with "Space options…") is not shown. Repository names and commits ahead or behind are not shown either. Machines
+  have no headings, so you don't see their state or get help to log in or reconnect; a space on another machine has the
+  machine's name on the right.
 
 ## How to use
 
@@ -464,7 +500,8 @@ herdr plugin log list --plugin local.projects --limit 10
 
 ## Development
 
-`./check.sh` runs the format check, `go vet` and the tests. The tests never touch a real Herdr.
+`./check.sh` runs the format check, `go vet` and the tests. The tests never touch a real Herdr. The tests of the desktop
+app's mod need node; without it they are skipped, except in CI, where the check fails.
 
 Herdr may be running the program while you update it, so install a change in one step. The old program stays as
 `herdr-projects.prev`:
@@ -485,7 +522,8 @@ After a change to `herdr-plugin.toml`, run `herdr plugin link "$PWD"` again. `pl
 ### Release
 
 An install without Go downloads the program of the version in `herdr-plugin.toml` on `main`. So `main` must never
-have a version without its release. Push the tag first and `main` last:
+have a version without its release. A change only in `app/` needs no new version or tag, as users copy the mod from
+`main`. For any other release, push the tag first and `main` last:
 
 1. Raise `version` in `herdr-plugin.toml` and commit.
 2. Tag the commit and push only the tag, such as `git tag v0.2.0 && git push origin v0.2.0`. The tag push carries
