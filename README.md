@@ -277,6 +277,8 @@ There you can select a space or right-click it, but not drag or fold, and no sig
 
 ## How to use
 
+![Animation: in the popup, the project web-shop is created, gets two spaces, changes from blue to purple and is deleted; the sidebar follows each step](docs/images/demo.gif)
+
 1. Press `prefix+a` to open the popup.
 2. Press `n`, type a name, press `enter`, pick a color and press `enter` again.
 3. Select a space, press `m`, pick the project and press `enter`.
