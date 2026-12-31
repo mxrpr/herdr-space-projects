@@ -1,0 +1,6 @@
+{
+  "name": "herdr-steps",
+  "description": "Shows how many steps of Claude's plan are done, such as 3/7, beside its space in Herdr's sidebar.",
+  "homepage": "https://github.com/mxrpr/herdr-space-projects#step-progress",
+  "license": "Apache-2.0"
+}

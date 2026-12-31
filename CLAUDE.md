@@ -139,6 +139,10 @@ token name and `mxrpr.projects`. It counts the steps (TodoWrite's `todos`, a too
 of parallel calls run at once), writes nothing to stdout (Claude reads it on `SessionStart`) and exits 1, never 2 (block),
 on a failure. `hooks/claude-steps.test.py` runs it with fake `hc` and `herdr` and an environment built from scratch.
 
+This repository is also a Claude Code marketplace with one plugin, `herdr-steps`: `.claude-plugin/` and `hooks/hooks.json`, which
+runs the hook. `SessionStart` leaves out `compact` there: the hook would not find a `TodoWrite` list then, and would clear it.
+The plugin has no `version`, so each commit on `main` is a new one. Check with `claude plugin validate .`.
+
 There are two status rules, on purpose:
 
 | Where | Function | Order |

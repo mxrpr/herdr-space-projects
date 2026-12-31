@@ -160,6 +160,7 @@ A second `ctrl+c` closes at once. Notices and errors wrap over several lines.
   done as `<done>/<total>`: to the desktop app as the terminal label `projects.steps` (`hc label`), and to terminal Herdr
   as the token `project_steps` (`report-metadata`), whichever it runs in (`HC_TERMINAL_ID`; `HERDR_ENV=1` with
   `HERDR_WORKSPACE_ID`). Python 3 with only its standard library.
+- Users install it as the Claude Code plugin `herdr-steps` from this repository, with one command and no edit of a config file.
 - The steps: none on `SessionEnd`; the `todos` or `steps` list in the tool's input; else the task files of the session
   in `tasks/<session_id>/` of the Claude config folder, also on `SessionStart` (a new or cleared session has none). No
   steps, or all done, clears the value: the `✓` sign says done. A subagent's call (with `agent_id`) changes nothing.

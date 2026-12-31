@@ -1,0 +1,11 @@
+{
+  "name": "herdr-space-projects",
+  "owner": { "name": "mxrpr" },
+  "plugins": [
+    {
+      "name": "herdr-steps",
+      "source": "./",
+      "description": "Shows how many steps of Claude's plan are done, such as 3/7, beside its space in Herdr's sidebar."
+    }
+  ]
+}
