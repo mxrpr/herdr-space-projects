@@ -3,7 +3,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   PALETTE, addProject, apply, checkName, checkNewName, clean, colorOf, group, labelOf, moveSpace, moves, projectStatus, readFolded,
-  readList, removeProject, setColor, setLabel, shiftProject, spaceStatus, tail, targetOrder,
+  readList, removeProject, renameProject, followRename, setColor, setLabel, shiftProject, spaceStatus, tail, targetOrder,
 } from "./mods/projects/model.js";
 
 const sp = (id, machine = null, more = {}) => ({ id, name: id, machine, branch: null, ...more });
@@ -292,4 +292,34 @@ test("setLabel refuses hidden characters, more than 20 code points and a stored 
     assert.throws(() => setLabel({}, "w1", `a${hidden}b`), { message: "The label has bidi controls or line separators." });
   for (const bad of [[], ["a"], "x", 3, false])
     assert.throws(() => setLabel(bad, "w1", "a"), /not valid.*projects\.labels in the app's shared\.json/, JSON.stringify(bad));
+});
+
+test("renameProject checks the new name against the other projects and keeps everything else", () => {
+  const list = frozen();
+  assert.deepEqual(renameProject(list, "web", "shop"), [list[0], { name: "shop", spaces: ["w3"] }]);
+  assert.deepEqual(renameProject(list, "app", "api"), [{ name: "api", color: "blue", spaces: ["w1", "w2"] }, list[1]]);
+  assert.equal(renameProject(list, "app", "app"), list); // no change, no error
+  assert.equal(renameProject([{ name: "a\u202eb" }], "a\u202eb", "a\u202eb")[0].name, "a\u202eb");
+  assert.throws(() => renameProject(list, "app", "web"), { message: 'A project named "web" already exists.' });
+  assert.throws(() => renameProject(list, "app", " x"), { message: "The name starts or ends with a space." });
+  assert.throws(() => renameProject(list, "app", "x\u2066y"), { message: "The name has bidi controls or line separators." });
+  assert.throws(() => renameProject(list, "gone", "x"), { message: 'There is no project "gone".' });
+  assert.deepEqual(renameProject([{ name: "a", icon: "i" }, { name: "b" }], "a", "c"), [{ name: "c", icon: "i" }, { name: "b" }]);
+  assert.deepEqual(list, frozen());
+});
+
+test("followRename moves a fold only for one name changed in place", () => {
+  const folded = new Set(["a", null, "c"]);
+  const moved = followRename(folded, ["a", "b", "c"], ["x", "b", "c"]);
+  assert.deepEqual([...moved].sort(), ["c", "x", null].sort());
+  assert.deepEqual([...folded], ["a", null, "c"]);
+  for (const [before, after] of [
+    [null, ["x", "b", "c"]], [undefined, ["x"]],
+    [["a", "b", "c"], ["b", "c"]], // delete
+    [["a", "b"], ["a", "b", "x"]], // add
+    [["a", "b", "c"], ["b", "a", "c"]], // reorder
+    [["a", "b", "c"], ["x", "y", "c"]], // two names
+    [["a", "b", "c"], ["a", "b", "c"]], // nothing
+    [["a", "b", "c"], ["a", "x", "c"]], // b isn't folded
+  ]) assert.equal(followRename(folded, before, after), folded, JSON.stringify([before, after]));
 });

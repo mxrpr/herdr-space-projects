@@ -3,10 +3,11 @@
 import { View, div } from "gpui-kit";
 import { h_flex, v_flex, ScrollHandle } from "gpui-base";
 import { agents, checking, layout, props, run, shared, spaces, theme } from "herdr";
-import { SIGNS, clean, colorOf, group, labelOf, moveSpace, projectStatus, readFolded, readList, spaceStatus, tail } from "./model.js";
-import { KEY, LABELS, Label, Menu, NewProject, commit, icon, openNewProject, openProjectMenu, openSpaceMenu, saveLabel, warn } from "./menus.js";
+import { SIGNS, clean, colorOf, followRename, group, labelOf, moveSpace, projectStatus, readFolded, readList, spaceStatus, tail } from "./model.js";
+import { KEY, LABELS, Label, Menu, NewProject, RenameProject, commit, icon, openNewProject, openProjectMenu, openSpaceMenu, saveLabel, warn } from "./menus.js";
 
 const FOLDED = "projects.folded";
+const DIALOGS = { label: Label, rename: RenameProject };
 const RAIL_CELL = 32;
 // The shipped sidebar's threshold: narrower, it is a rail of single cells.
 const narrowWidth = () => {
@@ -27,7 +28,7 @@ export default class Projects extends View {
   init(_props, cx) {
     const options = props();
     if (options?.menu) { this.menu = new Menu(options, cx); return; }
-    if (options?.dialog) { this.dialog = options.dialog === "label" ? new Label(options, cx) : new NewProject(options, cx); return; }
+    if (options?.dialog) { this.dialog = new (DIALOGS[options.dialog] ?? NewProject)(options, cx); return; }
     this.folded = readFolded(localStorage.getItem(FOLDED));
     this.scroll = ScrollHandle.new();
     this.pressed = null; // the space being dragged
@@ -52,11 +53,15 @@ export default class Projects extends View {
     cx.notify();
   }
 
-  // Drops the names of deleted projects, so a new project with one of them starts open.
+  // Moves the fold of a renamed project to its new name, then drops the names of deleted projects, so a new project
+  // with one of them starts open. The rename dialog is another copy of the mod and can't reach these folds.
   pruneFolded(list) {
-    const names = new Set([null, ...list.map(p => p.name)]);
-    const kept = [...this.folded].filter(k => names.has(k));
-    if (kept.length === this.folded.size) return;
+    const names = list.map(p => p.name);
+    const moved = followRename(this.folded, this.names, names);
+    this.names = names;
+    const known = new Set([null, ...names]);
+    const kept = [...moved].filter(k => known.has(k));
+    if (moved === this.folded && kept.length === this.folded.size) return;
     this.folded = new Set(kept);
     this.saveFolded();
   }
@@ -221,6 +226,7 @@ export default class Projects extends View {
     const { list, error } = readList(value);
     // Not while the list is missing or invalid: either would drop every fold.
     if (value !== undefined && list) this.pruneFolded(list);
+    else this.names = null; // so the next valid list isn't taken for a rename
     const projects = list ?? [];
     this.projectCount = projects.length;
     this.labels = shared(LABELS);

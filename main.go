@@ -13,9 +13,11 @@ import (
 var usage = `usage:
   herdr-projects create <name> [color]       save a new, empty project
   herdr-projects color <name> <color>        change a project's color ("default" removes it)
+  herdr-projects rename <name> <new-name>    give a project a new name
   herdr-projects list                        show projects, spaces with their ids, agent status
   herdr-projects delete <name>               remove a project (its spaces stay open)
   herdr-projects move <space-id> [project]   put a space in a project; without one, take it out
+  herdr-projects next                        go to the next agent that waits for you
   herdr-projects sync                        order the sidebar by project
   herdr-projects popup                       interactive tree (run by herdr)
   herdr-projects open                        open the popup in herdr
@@ -42,9 +44,9 @@ func run(args []string, out io.Writer) error {
 	}
 	cmd, args := args[0], args[1:]
 	n := len(args)
-	valid := (cmd == "delete" && n == 1) || (cmd == "color" && n == 2) ||
+	valid := (cmd == "delete" && n == 1) || ((cmd == "color" || cmd == "rename") && n == 2) ||
 		((cmd == "create" || cmd == "move") && (n == 1 || n == 2)) ||
-		((cmd == "list" || cmd == "sync" || cmd == "popup" || cmd == "open") && n == 0)
+		((cmd == "list" || cmd == "sync" || cmd == "popup" || cmd == "open" || cmd == "next") && n == 0)
 	if !valid {
 		return errUsage
 	}
@@ -67,6 +69,10 @@ func run(args []string, out io.Writer) error {
 		msg, err = createProject(dir, args[0], optional)
 	case "color":
 		msg, err = colorProject(dir, args[0], args[1])
+	case "rename":
+		msg, err = renameProjectAndSync(dir, args[0], args[1])
+	case "next":
+		msg, err = focusNextWaiting(dir)
 	case "move":
 		msg, err = moveSpace(dir, args[0], optional)
 	case "delete":

@@ -58,8 +58,8 @@ popup key -------+--> projects.go action --> updateProjects --> syncSidebar --> 
                                              (projects.json)    (order, tokens)
 ```
 
-`herdr-plugin.toml` is the contract with Herdr: the popup pane, the `open` action (which the user binds to a
-key), and the startup and events that run `sync`. `open` only asks Herdr to open the popup pane.
+`herdr-plugin.toml` is the contract with Herdr: the popup pane, the `open` and `next` actions (which the user binds to
+keys), and the startup and events that run `sync`. `open` only asks Herdr to open the popup pane.
 
 ### Files
 
@@ -70,7 +70,8 @@ key), and the startup and events that run `sync`. `open` only asks Herdr to open
 - **`herdr.go`**: `runHerdr`/`herdrResult` (CLI, JSON), `callSocket` (socket), `fetchSnapshot` (spaces and
   agents, both asked at once).
 - **`projects.go`**: `Workspace`, `Group`, `groupWorkspaces`, `summary`, `loadGroups`, and the actions:
-  `createProject`, `colorProject`, `shiftProjectAndSync`, `deleteProject`, `moveSpace`. An action returns a
+  `createProject`, `colorProject`, `renameProjectAndSync`, `shiftProjectAndSync`, `deleteProject`, `moveSpace`,
+  and `focusNextWaiting` (the `next` command), which focuses the agent `nextWaiting` picks. An action returns a
   message for the user.
 - **`sync.go`**: `syncSidebar`, `syncCommand` (the `sync` command), `syncLocked` (their shared work), `reorder`, `setHeadings`, `treeSigns`, `statusSign`, `withSync`.
 - **`popup.go`**: the Bubble Tea model.
@@ -87,7 +88,7 @@ error, so we never overwrite what we couldn't read. A new name is also refused w
 separators (`checkNewName`); a saved one with them still loads.
 
 - `updateProjects(dir, change)` locks, loads, runs `change`, and saves with a temp file and a rename (`replaceFile`). If
-  `change` returns an error, nothing is saved. `addProject`, `setColor`, `shiftProject`, `removeProject`,
+  `change` returns an error, nothing is saved. `addProject`, `setColor`, `renameProject`, `shiftProject`, `removeProject`,
   `moveWorkspace`, `dropClosed` and `dropWorkspaces` each return such a `change`; `findProject` finds a project by name.
 - If `projects.json` is a symlink, the save replaces the file it points to and the link stays; a dangling link is
   an error. Locks and `projects.json.bak` stay in the store folder.
@@ -139,11 +140,12 @@ There are two status rules, on purpose:
 The usual Bubble Tea loop: `Update` changes the model, `View` draws it, and anything slow runs in a `tea.Cmd`
 that answers with a message. Never call Herdr or the store directly from `Update` or `View`.
 
-- **Modes**: `browsing`; `askName` (then `pickNewColor`); `pickTarget`; `pickColor`; `confirmDelete`.
-  `handleKey` sends the key to the handler of the mode. The three pick modes share `startPick`, `handlePick`
-  and `menuLines`; `subject` is the space or project it is about.
+- **Modes**: `browsing`; `askName` (then `pickNewColor`, or the rename when `subject` is set); `pickTarget`;
+  `pickColor`; `confirmDelete`. `handleKey` sends the key to the handler of the mode. The three pick modes share
+  `startPick`, `handlePick` and `menuLines`; `subject` is the space or project it is about.
 - **Rows**: `rows()` builds the visible lines from `groups` and `folded`. `row.ws == -1` is a project line.
   The cursor is an index, so `selectKey(selectedKey())` puts it back on the same item after a refresh.
+  Folds and the cursor go by `groupKey`, which holds the name: `rename` and `endRename` carry them over a rename.
 - **Actions**: every action runs through `act`, which counts it in `pending`. Bubble Tea doesn't wait for running
   commands, so `quit` waits until `pending` is 0 (`quitting`). A failed action keeps the popup open with the
   error; a second `ctrl+c` closes it at once.
@@ -179,7 +181,7 @@ the live one: set `HERDR_APP_HOME`, `HC_SESSION`, `XDG_RUNTIME_DIR` (a short pat
 `XDG_CONFIG_HOME` to new places, give `WAYLAND_DISPLAY` as a full path, and unset `HC_TERMINAL_ID`, `HC_TERMINAL_SOCKET` and
 `HC_SCOPE`. Then `herdr-app shot` takes a picture of that window. Try there: select a space; drag one within a project, to
 another project and to "No project"; fold and unfold, also with a list that scrolls; every item of both menus, by mouse
-and by keys; a new project from the button and from a space's menu; a label set, changed and removed, also with its ×, and a
+and by keys; a new project from the button and from a space's menu; a rename of a folded project; a label set, changed and removed, also with its ×, and a
 drag dropped on a ×; a label's color by mouse and by up and down in its dialog; a long one in a narrow sidebar; the narrow sidebar.
 
 The mod uses parts of the app's own mods, which an app update can change without an error in `herdr-app check`: the icons of
@@ -203,7 +205,7 @@ The mod uses parts of the app's own mods, which an app update can change without
 ## Rules
 
 - A project is only a name with an optional color. No folders, no guessing from paths or git.
-- Never close, rename or create a space. Only `enter` in the popup focuses one.
+- Never close, rename or create a space. Only `enter` in the popup and the `next` command focus one.
 - Change `projects.json` only through `updateProjects`. It works on the file as it is under the lock.
 - Lock order: `sync.wait`, `sync.lock`, then `projects.lock`. Release `projects.lock` before syncing.
 - In a sync, read the projects before Herdr's spaces, and drop no saved id when Herdr lists no spaces.

@@ -461,3 +461,34 @@ func TestSaveEmptyListIsArray(t *testing.T) {
 		t.Fatalf("file = %q, want []", got)
 	}
 }
+
+// A rename keeps the color, place and spaces, and refuses what a new name
+// refuses, against the other projects only. Refusals save nothing.
+func TestStoreRenameProject(t *testing.T) {
+	dir := t.TempDir()
+	writeFile(t, filepath.Join(dir, storeFile), `[{"name":"a","color":"red","workspaces":["w1"]},{"name":"b"},{"name":"c","workspaces":["w2"]}]`)
+	if err := updateProjects(dir, renameProject("a", "z")); err != nil {
+		t.Fatal(err)
+	}
+	if err := updateProjects(dir, renameProject("b", "x")); err != nil {
+		t.Fatal(err)
+	}
+	if got := saved(t, dir); got != "z/red:w1\nx:\nc:w2" {
+		t.Fatalf("saved:\n%s", got)
+	}
+	before := readFile(t, filepath.Join(dir, storeFile))
+	for _, tc := range []struct{ name, newName, wantErr string }{
+		{"z", "c", `a project named "c" already exists`},
+		{"z", "", "project name is empty"},
+		{"z", "a\u202eb", "project name has bidi controls or line separators"},
+		{"a", "y", `no project named "a"`},
+		{"z", "z", errSameName.Error()},
+	} {
+		if err := updateProjects(dir, renameProject(tc.name, tc.newName)); err == nil || err.Error() != tc.wantErr {
+			t.Errorf("rename %q to %q: err = %v, want %q", tc.name, tc.newName, err, tc.wantErr)
+		}
+	}
+	if got := readFile(t, filepath.Join(dir, storeFile)); got != before {
+		t.Fatalf("a refused rename changed the file:\n%s", got)
+	}
+}

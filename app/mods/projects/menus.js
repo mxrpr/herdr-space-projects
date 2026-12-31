@@ -3,7 +3,8 @@ import { div, svg } from "gpui-kit";
 import { h_flex, v_flex, ScrollHandle, InputState, Input } from "gpui-base";
 import { closeOverlay, notify, openOverlay, props, run, setShared, shared, spaces } from "herdr";
 import {
-  PALETTE, addProject, apply, clean, colorOf, labelOf, moveSpace, moves, readList, removeProject, setColor, setLabel, shiftProject, targetOrder,
+  PALETTE, addProject, apply, clean, colorOf, labelOf, moveSpace, moves, readList, removeProject, renameProject, setColor, setLabel, shiftProject,
+  targetOrder,
 } from "./model.js";
 
 export const KEY = "projects.list";
@@ -45,7 +46,11 @@ export function openSpaceMenu(space, projects) {
 
 export function openProjectMenu(project, index, count) {
   const shifts = (index > 0 ? 1 : 0) + (index < count - 1 ? 1 : 0);
-  openOverlay({ mod: "projects", kind: "popup", width: 216, height: menuHeight(shifts + 1, 33 + 9), props: { menu: "project", project } });
+  openOverlay({ mod: "projects", kind: "popup", width: 216, height: menuHeight(shifts + 2, 33 + 9), props: { menu: "project", project } });
+}
+
+function openRename(project) {
+  openOverlay({ mod: "projects", kind: "dialog", width: 380, height: 230, props: { dialog: "rename", project } });
 }
 
 export function openNewProject(space) {
@@ -120,6 +125,7 @@ export class Menu {
     return [
       ...(i > 0 ? [{ label: "Move up", action: () => this.act(l => shiftProject(l, name, -1)) }] : []),
       ...(i < list.length - 1 ? [{ label: "Move down", action: () => this.act(l => shiftProject(l, name, 1)) }] : []),
+      { label: "Rename…", icon: "square-pen", action: () => { this.close(); openRename(name); } },
       { swatches: true, action: () => {
         if (this.colorAt >= 0) this.act(l => setColor(l, name, PALETTE[this.colorAt]), { reorder: false });
       } },
@@ -247,6 +253,20 @@ export class NewProject extends Prompt {
       const next = addProject(list, name);
       return space ? moveSpace(next, space, name) : next;
     }, { reorder: Boolean(space) });
+  }
+}
+
+// Starts with the saved name as it is, also with characters a new name can't have.
+export class RenameProject extends Prompt {
+  constructor(options, cx) {
+    super(cx, { title: "Rename project", caption: "Name", button: "Save", value: options.project });
+    this.name = options.project;
+  }
+
+  save(text) {
+    // An untouched field is no rename, also when trim would change the saved name.
+    const name = this.input.value() === this.name ? this.name : text;
+    return commit(list => renameProject(list, this.name, name), { reorder: false });
   }
 }
 

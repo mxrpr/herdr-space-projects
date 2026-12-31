@@ -21,6 +21,8 @@ func key(s string) tea.KeyPressMsg {
 		return tea.KeyPressMsg{Code: tea.KeyEsc}
 	case "enter":
 		return tea.KeyPressMsg{Code: tea.KeyEnter}
+	case "backspace":
+		return tea.KeyPressMsg{Code: tea.KeyBackspace}
 	case "shift+up":
 		return tea.KeyPressMsg{Code: tea.KeyUp, Mod: tea.ModShift}
 	case "shift+down":
@@ -513,7 +515,7 @@ func TestPopupFooterFits77(t *testing.T) {
 	m := testModel(t)
 	m.width, m.height = 77, 8
 	lines := strings.Split(plain(m), "\n")
-	if got := lines[len(lines)-1]; !strings.HasSuffix(got, "q close") || !strings.Contains(got, "K/J up/down") {
+	if got := lines[len(lines)-1]; !strings.HasSuffix(got, "q close") || !strings.Contains(got, "K/J up/down") || !strings.Contains(got, "r rename") {
 		t.Fatalf("footer = %q", got)
 	}
 }
@@ -910,5 +912,126 @@ func TestPopupLoading(t *testing.T) {
 	next, _ := m.Update(groupsMsg{})
 	if view := plain(next.(model)); strings.Contains(view, "Loading...") || !strings.Contains(view, "No projects yet") {
 		t.Fatalf("view after the load:\n%s", view)
+	}
+}
+
+// r opens the name field with the project's name, the cursor at its end,
+// and enter saves the new name.
+func TestPopupRename(t *testing.T) {
+	popupHerdr(t)
+	next, _ := testModel(t).Update(tea.WindowSizeMsg{Width: 60, Height: 8})
+	m, _ := press(next.(model), "r") // on app
+	if m.mode != askName || m.input.Value() != "app" || m.input.Position() != 3 {
+		t.Fatalf("mode %v name %q cursor %d, want the field with app, cursor at the end", m.mode, m.input.Value(), m.input.Position())
+	}
+	if lines := trimmed(plain(m)); !strings.HasSuffix(lines[len(lines)-1], "enter save  esc cancel") {
+		t.Fatalf("footer = %q", lines[len(lines)-1])
+	}
+	m, cmd := press(m, "2", "enter")
+	if m.mode != browsing || cmd == nil {
+		t.Fatal("enter should start the rename")
+	}
+	if msg := cmd().(actionMsg); msg.err != nil || msg.notice != `Renamed project "app" to "app2".` {
+		t.Fatalf("notice %q, err %v", msg.notice, msg.err)
+	}
+	if got := saved(t, m.dir); got != "app2:w1\nweb:" {
+		t.Fatalf("saved:\n%s", got)
+	}
+}
+
+// A taken name is refused in the field, with the reason above it; the
+// project's own name is not taken, and esc cancels.
+func TestPopupRenameChecksName(t *testing.T) {
+	m, _ := press(testModel(t), "r", "backspace", "backspace", "backspace", "w", "e", "b", "enter")
+	m.width, m.height = 60, 8
+	if m.mode != askName || m.input.Value() != "web" || !strings.Contains(plain(m), `Error: a project named "web" already exists`) {
+		t.Fatalf("mode %v name %q, view:\n%s", m.mode, m.input.Value(), plain(m))
+	}
+	if m, cmd := press(m, "esc"); m.mode != browsing || cmd != nil || saved(t, m.dir) != "app:w1\nweb:" {
+		t.Fatalf("esc: mode %v cmd %v", m.mode, cmd != nil)
+	}
+	m, cmd := press(testModel(t), "enter", "r", "enter") // fold app, keep its name
+	if m.mode != browsing || cmd == nil {
+		t.Fatalf("own name: mode %v, want the action, which says so", m.mode)
+	}
+	msg := cmd().(actionMsg)
+	if msg.err != nil || msg.notice != `Project "app" already has that name.` {
+		t.Fatalf("notice %q, err %v", msg.notice, msg.err)
+	}
+	if next, _ := m.Update(msg); !next.(model).folded["project:app"] {
+		t.Fatal("keeping the name lost the fold")
+	}
+}
+
+func TestPopupRenameOffProjects(t *testing.T) {
+	for name, moves := range map[string][]string{
+		"space":      {"j"},
+		"no project": {"j", "j", "j"},
+	} {
+		m, _ := press(testModel(t), append(moves, "r")...)
+		if m.mode != browsing || m.notice != `Select a project line first; "No project" cannot be renamed` {
+			t.Errorf("%s: r gave mode %v notice %q", name, m.mode, m.notice)
+		}
+	}
+}
+
+// renamedGroups are testModel's groups after app is renamed to app2.
+func renamedGroups(m model) []Group {
+	p := *m.groups[0].Project
+	p.Name = "app2"
+	return []Group{{Project: &p, Workspaces: m.groups[0].Workspaces}, m.groups[1], m.groups[2]}
+}
+
+// A folded project stays folded with the cursor on it, whether a load shows
+// the new name before the rename ends or after; then the old name's fold
+// is gone, so a new project of that name starts unfolded.
+func TestPopupRenameKeepsFoldAndCursor(t *testing.T) {
+	popupHerdr(t)
+	for _, loadFirst := range []bool{true, false} {
+		m := testModel(t)
+		m.loading = false                              // else the first load after the rename is dropped as stale
+		m, cmd := press(m, "enter", "r", "2", "enter") // fold app, rename it
+		msg, renamed := cmd(), renamedGroups(m)
+		rows := 4
+		if loadFirst {
+			// Another project comes first meanwhile, so the cursor's row moves.
+			next, _ := m.Update(groupsMsg{groups: append([]Group{{Project: &Project{Name: "zz"}}}, renamed...)})
+			m, rows = next.(model), 5
+			if m.selectedKey() != "project:app2" || len(m.rows()) != rows {
+				t.Fatalf("load first: cursor on %q, %d rows; want app2, folded", m.selectedKey(), len(m.rows()))
+			}
+		}
+		next, _ := m.Update(msg)
+		m = next.(model)
+		if m.selectedKey() != "project:app2" || len(m.rows()) != rows || m.folded["project:app"] || len(m.renames) != 0 {
+			t.Fatalf("load first %v: cursor on %q, %d rows, folds %v, renames %v", loadFirst, m.selectedKey(), len(m.rows()), m.folded, m.renames)
+		}
+		next, _ = m.Update(groupsMsg{groups: append(renamed, Group{Project: &Project{Name: "app"}})})
+		if m = next.(model); m.selectedKey() != "project:app2" || len(m.rows()) != 5 {
+			t.Fatalf("load first %v: cursor on %q, %d rows; want app2, a new app unfolded", loadFirst, m.selectedKey(), len(m.rows()))
+		}
+	}
+}
+
+// A failed rename keeps the fold of the old name and drops the new one.
+func TestPopupFailedRenameKeepsFold(t *testing.T) {
+	m, _ := press(testModel(t), "enter", "r", "2", "enter")
+	next, _ := m.Update(actionMsg{err: errUsage, renamed: [2]string{"app", "app2"}})
+	m = next.(model)
+	if !m.folded["project:app"] || m.folded["project:app2"] || len(m.renames) != 0 || len(m.rows()) != 4 {
+		t.Fatalf("folds %v renames %v rows %d", m.folded, m.renames, len(m.rows()))
+	}
+}
+
+// The field gets the rest of the line, whichever hints follow it.
+func TestPopupNameFieldFillsLine(t *testing.T) {
+	for _, k := range []string{"n", "r"} {
+		next, _ := testModel(t).Update(tea.WindowSizeMsg{Width: 50, Height: 8})
+		m, _ := press(next.(model), k)
+		next, _ = m.Update(tea.PasteMsg{Content: strings.Repeat("x", 70)})
+		lines := strings.Split(plain(next.(model)), "\n")
+		if w := lipgloss.Width(lines[len(lines)-1]); w != 50 {
+			t.Errorf("%s: footer is %d wide, want 50: %q", k, w, lines[len(lines)-1])
+		}
 	}
 }

@@ -135,6 +135,71 @@ func loadGroups(dir string) ([]Group, error) {
 	return groupWorkspaces(projects, s), nil
 }
 
+// nextWaiting returns the pane of the blocked agent that comes next in the
+// sidebar's order (groups, their spaces, then herdr's agent order), after
+// the focused agent, else from the focused space on, whose own agents come
+// next, else from the top. It wraps around, so the focused agent comes
+// last. "" when none waits. Agents of unlisted spaces are skipped.
+func nextWaiting(projects []Project, s snapshot) string {
+	bySpace := map[string][]herdrAgent{}
+	for _, a := range s.Agents {
+		bySpace[a.WorkspaceID] = append(bySpace[a.WorkspaceID], a)
+	}
+	focused := "" // no listed space has an empty id
+	if i := slices.IndexFunc(s.Workspaces, func(w herdrWorkspace) bool { return w.Focused }); i >= 0 {
+		focused = s.Workspaces[i].ID
+	}
+	var agents []herdrAgent
+	afterAgent, fromSpace := -1, 0
+	for _, g := range groupWorkspaces(projects, s) {
+		for _, w := range g.Workspaces {
+			if w.ID == focused {
+				fromSpace = len(agents)
+			}
+			for _, a := range bySpace[w.ID] {
+				if a.Focused && afterAgent < 0 {
+					afterAgent = len(agents) + 1
+				}
+				agents = append(agents, a)
+			}
+		}
+	}
+	start := fromSpace
+	if afterAgent >= 0 {
+		start = afterAgent
+	}
+	for i := range agents {
+		if a := agents[(start+i)%len(agents)]; a.Status == "blocked" && a.PaneID != "" {
+			return a.PaneID
+		}
+	}
+	return ""
+}
+
+// focusNextWaiting focuses the agent nextWaiting picks and returns a
+// message for the user.
+func focusNextWaiting(dir string) (string, error) {
+	projects, err := loadProjects(dir)
+	if err != nil {
+		return "", err
+	}
+	s, err := fetchSnapshot()
+	if err != nil {
+		return "", err
+	}
+	if pane := nextWaiting(projects, s); pane != "" {
+		_, err := herdrResult[any]("agent", "focus", pane)
+		return "", err
+	}
+	const msg = "No agent is waiting for you."
+	// The output of a key-bound action is not shown, so Herdr shows it too;
+	// that is only a nicety.
+	if _, err := runHerdr("notification", "show", msg); err != nil {
+		return fmt.Sprintf("%s Warning: showing it in Herdr failed: %v", msg, err), nil
+	}
+	return msg, nil
+}
+
 // createProject saves a new, empty project with a palette color ("" for the
 // default) and returns a message for the user.
 func createProject(dir, name, color string) (string, error) {
@@ -180,6 +245,20 @@ func shiftProjectAndSync(dir, name string, delta int) (string, error) {
 		return "", err
 	}
 	return withSync(dir, fmt.Sprintf("Moved project %q %s.", name, where)), nil
+}
+
+// renameProjectAndSync gives a project a new name, trimmed as createProject
+// does, and returns a message for the user.
+func renameProjectAndSync(dir, name, newName string) (string, error) {
+	newName = strings.TrimSpace(newName)
+	err := updateProjects(dir, renameProject(name, newName))
+	if errors.Is(err, errSameName) {
+		return fmt.Sprintf("Project %q already has that name.", name), nil
+	}
+	if err != nil {
+		return "", err
+	}
+	return withSync(dir, fmt.Sprintf("Renamed project %q to %q.", name, newName)), nil
 }
 
 // deleteProject removes a project and returns a message for the user. Its

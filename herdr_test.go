@@ -218,7 +218,7 @@ func TestCallSocket(t *testing.T) {
 
 func TestRunUsage(t *testing.T) {
 	for _, args := range [][]string{nil, {"bogus"}, {"create"}, {"create", "a", "b", "c"}, {"color", "a"}, {"color", "a", "b", "c"}, {"delete"},
-		{"move"}, {"move", "w1", "app", "x"}, {"list", "x"}, {"sync", "x"}} {
+		{"move"}, {"move", "w1", "app", "x"}, {"list", "x"}, {"sync", "x"}, {"rename", "a"}, {"rename", "a", "b", "c"}, {"next", "x"}} {
 		if err := run(args, &strings.Builder{}); err != errUsage {
 			t.Errorf("run(%q) = %v, want usage error", args, err)
 		}

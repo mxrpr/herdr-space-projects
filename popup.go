@@ -37,9 +37,10 @@ type (
 		err    error
 	}
 	actionMsg struct {
-		notice string
-		err    error
-		quit   bool
+		notice  string
+		err     error
+		quit    bool
+		renamed [2]string // a rename's old and new name
 	}
 )
 
@@ -48,6 +49,9 @@ type model struct {
 	groups []Group
 	folded map[string]bool // by groupKey, survives refreshes
 	loaded bool            // a refresh has succeeded at least once
+	// renames maps the groupKey of a project whose rename runs to its new
+	// one, so a load that already has the new name keeps the cursor on it.
+	renames map[string]string
 
 	cursor, offset int
 	width, height  int
@@ -58,7 +62,8 @@ type model struct {
 	deleteName string // project the confirm question is about
 
 	// The pick modes share one list: subject is the space being moved or
-	// the project being created or colored; targets are project names
+	// the project being created or colored; in askName it is the project
+	// being renamed, "" for a new one. Targets are project names
 	// ("" is "No project") or color names, shown under title.
 	subject string
 	title   string
@@ -98,7 +103,7 @@ func newModel(dir string) model {
 	styles := input.Styles()
 	styles.Focused.Prompt, styles.Cursor.Color = lipgloss.NewStyle(), nil
 	input.SetStyles(styles)
-	return model{dir: dir, folded: map[string]bool{}, input: input, loading: true}
+	return model{dir: dir, folded: map[string]bool{}, renames: map[string]string{}, input: input, loading: true}
 }
 
 func (m model) Init() tea.Cmd {
@@ -132,8 +137,7 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
 	case tea.WindowSizeMsg:
 		m.width, m.height = msg.Width, msg.Height
-		// The field scrolls a long name, so its end and the key hints stay visible.
-		m.input.SetWidth(max(1, msg.Width-lipgloss.Width(namePrompt+m.input.Prompt+nameHints)-1))
+		m.sizeNameField()
 		m.scroll()
 	case tickMsg:
 		// Call refresh before the return: Go does not fix the order in
@@ -153,10 +157,13 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		} else {
 			key := m.selectedKey()
 			m.groups, m.loaded, m.refreshErr = msg.groups, true, ""
-			m.selectKey(key)
+			m.selectKey(key, m.renames[key])
 		}
 	case actionMsg:
 		m.pending--
+		if r := msg.renamed; r[0] != "" {
+			m.endRename(r[0], r[1], msg.err == nil)
+		}
 		if msg.err != nil {
 			m.notice = "Error: " + msg.err.Error()
 			m.quitting = false // stay open, so the error is seen
@@ -226,11 +233,14 @@ func (m model) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		cmd := m.enter()
 		return m, cmd
 	case "n":
-		m.mode = askName
-		m.input.Reset()
-		m.input.Placeholder = "project name"
-		cmd := m.input.Focus()
+		cmd := m.startName("")
 		return m, cmd
+	case "r":
+		if p := m.currentProject(); p != nil {
+			cmd := m.startName(p.Name)
+			return m, cmd
+		}
+		m.notice = `Select a project line first; "No project" cannot be renamed`
 	case "m":
 		m.startMove()
 	case "c":
@@ -291,7 +301,25 @@ func (m model) quit() (tea.Model, tea.Cmd) {
 	return m, nil
 }
 
-// handleInput reads the name of a new project, then asks for its color.
+// startName opens the name field: empty for a new project, or with the
+// name of the project subject, to rename it, and the cursor at its end.
+func (m *model) startName(subject string) tea.Cmd {
+	m.mode, m.subject = askName, subject
+	m.input.Reset()
+	m.input.SetValue(subject)
+	m.input.Placeholder = "project name"
+	m.sizeNameField()
+	return m.input.Focus()
+}
+
+// sizeNameField gives the name field the rest of the line after the prompt
+// and the hints; it scrolls a long name, so its end and the hints stay visible.
+func (m *model) sizeNameField() {
+	m.input.SetWidth(max(1, m.viewWidth()-lipgloss.Width(namePrompt+m.input.Prompt+m.nameHints())-1))
+}
+
+// handleInput reads the name of a new project, then asks for its color, or
+// the new name of a project, then renames it.
 func (m model) handleInput(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	m.nameErr = ""
 	switch msg.String() {
@@ -300,11 +328,12 @@ func (m model) handleInput(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		return m, nil
 	case "enter":
 		// Checked here too, so a bad name is refused before the color step,
-		// with the typed text kept. addProject checks again under the lock.
+		// with the typed text kept. addProject and renameProject check again
+		// under the lock. A rename may keep the project's own name.
 		name := strings.TrimSpace(m.input.Value())
 		var projects []Project
 		for _, g := range m.groups {
-			if g.Project != nil {
+			if g.Project != nil && g.Project.Name != m.subject {
 				projects = append(projects, *g.Project)
 			}
 		}
@@ -312,12 +341,57 @@ func (m model) handleInput(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 			m.nameErr = "Error: " + err.Error()
 			return m, nil
 		}
+		if m.subject != "" {
+			cmd := m.rename(m.subject, name)
+			return m, cmd
+		}
 		m.startPick(pickNewColor, name, fmt.Sprintf("Color of %q", clean(name)), colorNames(), 0)
 		return m, nil
 	}
 	var cmd tea.Cmd
 	m.input, cmd = m.input.Update(msg)
 	return m, cmd
+}
+
+// rename renames project old in the background. Folds and the cursor go by
+// groupKey, which holds the name, and a load can show either name until the
+// rename ends, so both names keep the fold till then (endRename).
+func (m *model) rename(old, name string) tea.Cmd {
+	m.mode = browsing
+	dir := m.dir
+	cmd := m.act(func() (string, error) { return renameProjectAndSync(dir, old, name) }, false)
+	if name == old {
+		return cmd // nothing is saved
+	}
+	from, to := projectKey(old), projectKey(name)
+	m.folded[to] = m.folded[from]
+	m.renames[from] = to
+	return func() tea.Msg {
+		msg := cmd().(actionMsg)
+		msg.renamed = [2]string{old, name}
+		return msg
+	}
+}
+
+// endRename keeps only the fold of the name the project has now. After a
+// load that still showed the old name, the project gets its new one at
+// once, so the cursor and the fold stay on it.
+func (m *model) endRename(old, name string, ok bool) {
+	from, to := projectKey(old), projectKey(name)
+	delete(m.renames, from)
+	if !ok {
+		delete(m.folded, to)
+		return
+	}
+	for i, g := range m.groups {
+		if groupKey(g) == from {
+			m.folded[to] = m.folded[from]
+			p := *g.Project
+			p.Name = name
+			m.groups[i].Project = &p
+		}
+	}
+	delete(m.folded, from)
 }
 
 // startMove asks where the selected space goes: every project, then
@@ -408,8 +482,10 @@ func groupKey(g Group) string {
 	if g.Project == nil {
 		return "none"
 	}
-	return "project:" + g.Project.Name
+	return projectKey(g.Project.Name)
 }
+
+func projectKey(name string) string { return "project:" + name }
 
 func (m model) rowKey(r row) string {
 	g := m.groups[r.group]
@@ -444,14 +520,16 @@ func (m model) selectedKey() string {
 }
 
 // selectKey puts the cursor back on the same item after the rows changed,
-// or keeps it in range when that item is gone.
-func (m *model) selectKey(key string) {
+// or on the first of keys found, or keeps it in range when all are gone.
+func (m *model) selectKey(keys ...string) {
 	rows := m.rows()
-	for i, r := range rows {
-		if m.rowKey(r) == key {
-			m.cursor = i
-			m.scroll()
-			return
+	for _, key := range keys {
+		for i, r := range rows {
+			if m.rowKey(r) == key {
+				m.cursor = i
+				m.scroll()
+				return
+			}
 		}
 	}
 	m.cursor = max(0, min(m.cursor, len(rows)-1))
@@ -619,7 +697,7 @@ func (m model) footer(width int) string {
 	case pickNewColor, pickColor:
 		return dimStyle.Render("↑/↓ choose  enter save  esc cancel")
 	case askName:
-		field := namePrompt + m.input.View() + dimStyle.Render(nameHints)
+		field := namePrompt + m.input.View() + dimStyle.Render(m.nameHints())
 		if m.nameErr != "" {
 			return wrap(m.nameErr, width) + "\n" + field
 		}
@@ -641,10 +719,18 @@ func (m model) footer(width int) string {
 	if m.refreshErr != "" {
 		return wrap("Refresh failed: "+m.refreshErr, width)
 	}
-	return dimStyle.Render("enter jump/fold  n new  m move  K/J up/down  c color  d delete  q close")
+	return dimStyle.Render("enter open  n new  r rename  m move  K/J up/down  c color  d delete  q close")
 }
 
-const namePrompt, nameHints = "Name: ", "  enter create  esc cancel"
+const namePrompt = "Name: "
+
+// nameHints are the key hints after the name field.
+func (m model) nameHints() string {
+	if m.subject != "" {
+		return "  enter save  esc cancel"
+	}
+	return "  enter create  esc cancel"
+}
 
 // wrap makes text safe to print with oneLine and wraps it to the width.
 func wrap(text string, width int) string {

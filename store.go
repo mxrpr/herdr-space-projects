@@ -363,6 +363,31 @@ func shiftProject(name string, delta int) func([]Project) ([]Project, error) {
 	}
 }
 
+// errSameName is returned by renameProject's change when the new name is
+// the old one, so nothing is saved.
+var errSameName = errors.New("the new name is the old one")
+
+// renameProject returns the change for updateProjects that gives the
+// project called name the new name, which must pass checkNewName. Its
+// color, place and spaces stay.
+func renameProject(name, newName string) func([]Project) ([]Project, error) {
+	return func(projects []Project) ([]Project, error) {
+		i := findProject(projects, name)
+		if i < 0 {
+			return nil, errNoProject(name)
+		}
+		if newName == name {
+			return nil, errSameName
+		}
+		// The names differ, so a project checkNewName finds is another one.
+		if err := checkNewName(newName, projects); err != nil {
+			return nil, err
+		}
+		projects[i].Name = newName
+		return projects, nil
+	}
+}
+
 // removeProject returns the change for updateProjects that drops the
 // project called name. Its spaces stay open and fall back to "No project".
 func removeProject(name string) func([]Project) ([]Project, error) {

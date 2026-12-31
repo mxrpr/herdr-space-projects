@@ -865,3 +865,25 @@ func TestSyncKeepsIDSavedDuringList(t *testing.T) {
 		t.Fatalf("the new id was taken for a closed one:\n%s", got)
 	}
 }
+
+// rename trims the new name, saves it and syncs the heading; the same name
+// saves and syncs nothing.
+func TestRenameSyncs(t *testing.T) {
+	config, fake, _ := syncSetup(t, `[{"name":"app","color":"red","workspaces":["w1"]},{"name":"web"}]`,
+		spaces(sp("w1", `"project_red":"app","project_done":"✓",`+treeOnly.json("w1"))))
+	var out strings.Builder
+	if err := run([]string{"rename", "app", " api "}, &out); err != nil || out.String() != "Renamed project \"app\" to \"api\".\n" {
+		t.Fatalf("got %q, %v", out.String(), err)
+	}
+	if got := saved(t, config); got != "api/red:w1\nweb:" {
+		t.Fatalf("saved:\n%s", got)
+	}
+	check(t, "tokens", metadataCalls(t, fake), []string{md("w1", "--token project_red=api")})
+
+	writeFile(t, filepath.Join(fake, "calls"), "")
+	out.Reset()
+	if err := run([]string{"rename", "web", "web"}, &out); err != nil || out.String() != "Project \"web\" already has that name.\n" {
+		t.Fatalf("same name: got %q, %v", out.String(), err)
+	}
+	check(t, "herdr calls", strings.Fields(readFile(t, filepath.Join(fake, "calls"))), nil)
+}

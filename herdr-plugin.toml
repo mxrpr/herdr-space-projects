@@ -23,6 +23,12 @@ title = "Open projects"
 contexts = ["workspace"]
 command = ["./herdr-projects", "open"]
 
+[[actions]]
+id = "next"
+title = "Go to the next waiting agent"
+contexts = ["workspace"]
+command = ["./herdr-projects", "next"]
+
 [[startup]]
 command = ["./herdr-projects", "sync"]
 

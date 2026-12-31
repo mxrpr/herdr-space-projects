@@ -99,9 +99,9 @@ test("an edit on an invalid saved list keeps it and says why", () => {
 
 test("delete asks first, and keeps the other projects", () => {
   const menu = start([{ name: "a" }, { name: "b" }], [], { menu: "project", project: "a" });
-  click(menu, "projects-item-2");
+  click(menu, "projects-item-3");
   assert.equal(app.list.length, 2);
-  click(menu, "projects-item-2");
+  click(menu, "projects-item-3");
   assert.deepEqual(app.list, [{ name: "b" }]);
 });
 
@@ -436,6 +436,7 @@ test("the project menu's swatches still set the color, by mouse and by keys, wit
   assert.deepEqual(app.list, [{ name: "a", color: "red" }, { name: "b" }]);
   const keys = start(list, [], { menu: "project", project: "a" });
   const key = k => find(keys, "projects-menu").calls.on_key_down[0]({ key: k }, cx);
+  key("down"); // Rename…
   key("down"); // the swatches
   key("right");
   assert.ok(find(keys, "swatch-default").calls.border_1);
@@ -446,4 +447,93 @@ test("the project menu's swatches still set the color, by mouse and by keys, wit
   key("right");
   key("enter");
   assert.deepEqual(app.list, [{ name: "a", color: "red" }, { name: "b" }]);
+});
+
+const itemText = (view, i) => walk(find(view, `projects-item-${i}`)).flatMap(n => n.kids).filter(k => typeof k === "string");
+
+test("the project menu offers Rename… after the moves and above the swatches, and fits its rows", () => {
+  const list = [{ name: "a" }, { name: "b" }, { name: "c" }];
+  const sidebar = start(list, []);
+  for (const i of [0, 1]) find(sidebar, `project-${i}`).calls["on_mouse_down:right"][1]();
+  assert.deepEqual(app.opened.map(o => o.height), [12 + 31 * 3 + 33 + 9, 12 + 31 * 4 + 33 + 9]);
+  const menu = start(list, [], { menu: "project", project: "b" });
+  assert.deepEqual([0, 1, 2].map(i => itemText(menu, i)), [["Move up"], ["Move down"], ["Rename…"]]);
+  assert.ok(find(menu, "projects-swatches"));
+  assert.deepEqual(itemText(menu, 4), ["Delete project"]);
+  click(menu, "projects-item-2");
+  assert.deepEqual(app.opened.map(o => [o.mod, o.kind, o.props.dialog, o.props.project, o.height]),
+    [["projects", "dialog", "rename", "b", 230]]);
+  assert.equal(app.closed, 1);
+});
+
+const renameDialog = (list, project, labels) => start(list, [sp("w1"), sp("w2")], { dialog: "rename", project }, labels);
+
+test("rename keeps the project's place, color, spaces and other fields, and the labels", () => {
+  // w2 before w1 in the sidebar, the other way round in the app: a reorder would move one.
+  const list = [{ name: "a", spaces: ["w2"] }, { name: "b", color: "red", spaces: ["w1"], icon: "x" }, { name: "c" }];
+  const view = renameDialog(list, "b", { w2: "keep" });
+  assert.ok(texts(view).includes("Rename project"));
+  assert.equal(app.input.text, "b");
+  save(view, " d ");
+  assert.deepEqual(app.list, [{ name: "a", spaces: ["w2"] }, { name: "d", color: "red", spaces: ["w1"], icon: "x" }, { name: "c" }]);
+  assert.deepEqual([app.labels, app.runs, app.closed], [{ w2: "keep" }, [], 1]);
+});
+
+test("a refused new name keeps the rename dialog open with its reason; an unchanged one is no error", () => {
+  const list = [{ name: "a" }, { name: "b" }];
+  const view = renameDialog(list, "a");
+  for (const [text, error] of [["b", 'A project named "b" already exists.'], ["", "The name is empty."],
+    ["x\u202ey", "The name has bidi controls or line separators."]]) {
+    save(view, text);
+    assert.ok(texts(view).includes(error), error);
+    assert.deepEqual([app.list, app.closed], [list, 0]);
+  }
+  save(view, "a");
+  assert.deepEqual([app.list, app.closed], [list, 1]);
+  // A saved name with characters a new one can't have is prefilled as it is, and saves unchanged.
+  for (const name of ["x\u202ey", "x\ufeff"]) {
+    const odd = [{ name }, { name: "x" }];
+    const dialog = renameDialog(odd, name);
+    assert.equal(app.input.text, name);
+    click(dialog, "dialog-save");
+    assert.deepEqual([app.list, app.closed, app.input.text], [odd, 1, name], JSON.stringify(name));
+  }
+});
+
+test("a folded project stays folded after a rename, and its old name starts open when made again", () => {
+  const view = start([{ name: "a", spaces: ["w1"] }, { name: "b", spaces: ["w2"] }], [sp("w1"), sp("w2")]);
+  click(view, "project-0"); // fold a
+  app.list = [{ name: "c", spaces: ["w1"] }, { name: "b", spaces: ["w2"] }];
+  assert.equal(find(view, "space-w1"), undefined);
+  assert.deepEqual(JSON.parse(localStorage.getItem("projects.folded")), ["c"]);
+  app.list = [...app.list, { name: "a", spaces: [] }];
+  view.render();
+  app.list = [{ name: "c", spaces: ["w1"] }, { name: "b", spaces: ["w2"] }, { name: "a", spaces: ["w3"] }];
+  app.spaces = [sp("w1"), sp("w2"), sp("w3")];
+  assert.ok(find(view, "space-w3"));
+  assert.equal(find(view, "space-w1"), undefined);
+});
+
+test("a delete, an add, a reorder or a missing or invalid list in between is not taken for a rename", () => {
+  const two = [{ name: "a", spaces: ["w1"] }, { name: "b", spaces: ["w2"] }];
+  const folds = (steps, check) => {
+    const view = start(two, [sp("w1"), sp("w2"), sp("w3")]);
+    click(view, "project-0"); // fold a
+    for (const step of steps) { app.list = step; view.render(); }
+    check();
+  };
+  const stored = () => JSON.parse(localStorage.getItem("projects.folded"));
+  folds([[{ name: "b" }], [{ name: "b" }, { name: "c" }]], () => assert.deepEqual(stored(), [])); // delete a, add c
+  folds([[{ name: "b" }, { name: "a" }]], () => assert.deepEqual(stored(), ["a"])); // reorder
+  for (const gap of [undefined, { bad: true }])
+    folds([gap, [{ name: "c" }, { name: "b" }]], () => assert.deepEqual(stored(), []));
+});
+
+test("a rename during a check run doesn't save the folds", () => {
+  const view = start([{ name: "a", spaces: ["w1"] }, { name: "b" }], [sp("w1")]);
+  click(view, "project-0");
+  app.checking = true;
+  app.list = [{ name: "c", spaces: ["w1"] }, { name: "b" }];
+  assert.equal(find(view, "space-w1"), undefined); // still folded, in memory
+  assert.deepEqual([app.saves, JSON.parse(localStorage.getItem("projects.folded"))], [1, ["a"]]);
 });

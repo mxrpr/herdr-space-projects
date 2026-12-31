@@ -130,6 +130,16 @@ export function shiftProject(list, name, delta) {
   return next;
 }
 
+// Gives project `name` the name `newName`, checked as a new name against the other projects; all else stays.
+// The same name again is no change, so a saved name a new one couldn't have (a bidi control) can be saved as is.
+export function renameProject(list, name, newName) {
+  const i = indexOf(list, name);
+  if (newName === name) return list;
+  const error = checkNewName(newName, list); // the old name can't clash: the same name returned above
+  if (error) throw new Error(error);
+  return list.map((p, j) => j === i ? { ...p, name: newName } : p);
+}
+
 export function removeProject(list, name) {
   indexOf(list, name);
   return list.filter(p => p.name !== name);
@@ -230,6 +240,17 @@ export function moves(order, target) {
     out.push({ id, index: index + 1 });
   });
   return out;
+}
+
+// The folds after the project names went from `before` (null: not known) to `after`. A rename keeps its fold: the same
+// number of names with exactly one different, at the same index. Any other change, also a delete and an add, returns
+// `folded` as it is; a dropped name then leaves it when pruned, so a new project with that name starts open.
+export function followRename(folded, before, after) {
+  if (!before || before.length !== after.length) return folded;
+  const changed = after.flatMap((name, i) => name === before[i] ? [] : [i]);
+  if (changed.length !== 1 || !folded.has(before[changed[0]])) return folded;
+  const [i] = changed;
+  return new Set([...folded].map(k => k === before[i] ? after[i] : k));
 }
 
 // Folded headings from localStorage: project names, null for "No project".

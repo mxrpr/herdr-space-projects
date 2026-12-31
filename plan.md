@@ -19,13 +19,22 @@ Target: Herdr 0.7.5 or later (tested on 0.7.5), Linux and macOS.
   unknown (a status Herdr adds later) and "no agent".
   The sidebar's status sign ranks working above blocked (see Status sign).
 - Delete removes only the project. Its spaces stay open and go to "No project".
-- The plugin never closes, renames, creates or focuses a space on its own (only `enter` in the popup focuses one).
+- Rename gives a project a new name, checked as a new one against the other projects. Its color, place and spaces stay.
+  The same name saves nothing and is no error.
+- The plugin never closes, renames, creates or focuses a space on its own (only `enter` in the popup and `next`
+  focus one).
 
 ## Commands
 
-- `create <name> [color]`, `color <name> <color>`, `list`, `delete <name>`
+- `create <name> [color]`, `color <name> <color>`, `rename <name> <new-name>`, `list`, `delete <name>`
 - `move <workspace-id> [project]`: put a space in a project; without a project, take it out. `list` shows the ids.
 - `sync`: update the sidebar. `popup`: the interactive tree (Herdr runs it). `open`: ask Herdr to open the popup.
+- `next` (also the action `next`, for a key): focus the next agent whose status is `blocked`, with `herdr agent focus
+  <pane_id>`. The order is the sidebar's: groups, their spaces, then Herdr's agent order in a space. It starts after
+  the focused agent, else at the focused space (its own waiting agents come first), else at the top, and wraps
+  around, so a focused agent that is the only one waiting stays focused. Agents of unlisted spaces or without a pane
+  id are skipped. With none waiting it focuses nothing, prints "No agent is waiting for you." and shows it with
+  `herdr notification show`, as a key's output is not seen; a failed notification is only a warning. Exit 0.
 - Bad arguments exit with 2 and print the usage, with the color names; other errors exit with 1. A failed sync
   after a saved change is a warning and exits with 0.
 
@@ -34,10 +43,14 @@ Target: Herdr 0.7.5 or later (tested on 0.7.5), Linux and macOS.
 Tree of projects and spaces, refreshed about every 2 seconds. `enter` jumps to a space and closes the popup, or
 folds a project. `q`, `esc` or `ctrl+c` close it.
 `n` asks for a name, then a color (see Colors); a bad or duplicate name is refused on `enter`, with the typed text kept; the field takes at most 80 characters and scrolls a long one. `d` deletes after a question: `y` deletes, any other key cancels.
+`r` on a project opens the same field with its name, the cursor at the end; `enter` saves (hint "enter save", "enter create"
+for a new project), `esc` cancels, and a refused name stays with the reason above the field. Folds and the cursor go by
+name: until the rename ends, a load with either name keeps them on the project; then only the new name's fold stays, or
+only the old one's after a failure.
 `m` on a space starts a move: pick the target project with up/down or `k`/`j` ("No project" is always offered), `enter` moves, `esc` cancels.
 While picking (move target or color) the body shows a menu instead of the tree: a title (`Move "<space>" to`,
 `Color of "<project>"`), then one line per choice, the pick highlighted, scrolled to keep it visible; the footer
-keeps only the key hints. `c` or `d` on a space or "No project", and `m` on a project, show a notice saying what
+keeps only the key hints. `c`, `r` or `d` on a space or "No project", and `m` on a project, show a notice saying what
 to select, instead of doing nothing.
 `shift+up`/`K` and `shift+down`/`J` on a project move it one place up or down in the saved list (also projects
 without spaces, which have no heading in the sidebar), then sync, so the sidebar groups follow. The swap is by name
@@ -90,7 +103,7 @@ A second `ctrl+c` closes at once. Notices and errors wrap over several lines.
   `workspace.renamed` (the name line is ours),
   `workspace.reordered` (Herdr 0.9 sends it; 0.7.5 only warns about it when linking),
   `pane.exited` (a space whose last shell exits sends no `workspace.closed`), the agent events of Status sign,
-  and after create, color, delete, move and reordering projects. After those a sync failure is only a warning: the change is already saved.
+  and after create, rename, color, delete, move and reordering projects. After those a sync failure is only a warning: the change is already saved.
 
 ## Colors
 
@@ -172,7 +185,9 @@ a space on its own. It differs in this:
 - Ids of closed spaces are kept, also in the labels: the mod can't tell a closed space from one whose machine isn't connected. The app's ids are
   long and random, so an old one doesn't match a new space.
 - Empty projects show, projects fold (saved per project name), and with no projects the list is plain.
-- Editing is by drag and by right-click menus. Deleting a project needs a second click.
+- Editing is by drag and by right-click menus. Deleting a project needs a second click. "Rename…" checks the new name as
+  a new one against the other projects, keeps the project's place, color and spaces, and keeps it folded; an unchanged name
+  is no error, also a saved one a new name couldn't have.
 - Spaces are put in the sidebar's order with the app's `space.move`, only after an edit made in the mod, never when it
   draws: a move draws again, so that could loop. The app keeps each machine's spaces together, so the order is per
   machine, and a drop onto a space of another machine only joins its project. If a move fails, the saved change

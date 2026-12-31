@@ -42,9 +42,10 @@ With many spaces open, Herdr's sidebar is one long list. The terminal plugin add
 
 - **Switch spaces by project, from anywhere**: press `prefix+a` to see every project with its spaces under it, move
   with `↑` and `↓`, and press `enter` to go there. See [Switch between spaces](#switch-between-spaces).
+- **Go to the next agent that waits for you**: one key (`prefix+i`, if you bind it) jumps to it, in the sidebar's order.
 - **Projects in the sidebar**: spaces are ordered by project and drawn as a tree under the project's name.
 - **A status sign per project**: `●` working, `!` waiting for you, `✓` nothing working or waiting.
-- **Everything in the same popup**: create, color, reorder and delete projects, and move spaces between them.
+- **Everything in the same popup**: create, rename, color, reorder and delete projects, and move spaces between them.
 - **A command line** for the same work, except switching spaces and reordering projects.
 
 The desktop app's mod also groups spaces into colored projects with a status sign, in the app's sidebar, where you work
@@ -132,6 +133,20 @@ sidebar. The plugin cannot set them itself, as they are in your own Herdr config
    command = "mxrpr.projects.open"
    description = "projects"
    ```
+
+   Optional: a second key that goes to the next agent that waits for you, in the sidebar's order. Press it again for
+   the one after.
+
+   ```toml
+   [[keys.command]]
+   key = "prefix+i"
+   type = "plugin_action"
+   command = "mxrpr.projects.next"
+   description = "next waiting agent"
+   ```
+
+   If no agent waits, it shows "No agent is waiting for you." as a Herdr notification. Herdr's own notifications are
+   off by default (`delivery` under `[ui.toast]`); without them, nothing shows then.
 
 3. **Recommended: project names and signs in the sidebar.** In the same file, add the sidebar rows.
    If you already have a `[ui.sidebar.spaces]` section, change its `rows`: a second section with the same name is
@@ -259,7 +274,7 @@ To mark a space, right-click it and pick "Label…". Type a text, pick a color a
 | Take a space out | Right-click it and pick "No project", or drag it onto "No project" (shown only when a space has no project) |
 | Reorder spaces | Drag them; the line shows where the space lands (only among spaces of one machine) |
 | Fold a project | Click its name |
-| Color, reorder or delete a project | Right-click its name |
+| Rename, color, reorder or delete a project | Right-click its name |
 | Give a space a label, such as "urgent" | Right-click it and pick "Label…"; up to 20 characters. Pick a color by mouse or with the up and down keys; the first one is gray in the sidebar |
 | Remove a label | Click its ×, or save an empty label |
 | Rename or close a space, or use worktrees | Right-click it and pick "Space options…" |
@@ -318,6 +333,7 @@ sidebar, so a space's number can change when you move it or reorder the projects
 | go to a space | select it and press `enter` |
 | take a space out of its project | `m`, then pick "No project" |
 | change the order of the projects | `K` or `J` on a project; the sidebar follows |
+| rename a project | `r` on it, change the name and press `enter` |
 | change a color | `c` on a project |
 | hide the spaces of a project | `enter` on the project (only in this popup, until it closes) |
 | delete a project | `d` on it, then `y`; its spaces go to "No project" |
@@ -328,7 +344,7 @@ or working, or else the most urgent of done, idle, unknown and no agent.
 ## Keyboard shortcuts
 
 `prefix+a` opens the popup from anywhere in Herdr. It is the key you set during installation; `prefix` is
-Herdr's own prefix key.
+Herdr's own prefix key. `prefix+i`, if you set it too, goes to the next agent that waits for you.
 
 ### In the popup
 
@@ -339,6 +355,7 @@ Herdr's own prefix key.
 | `enter` | space | jump to the space and close the popup |
 | `enter` | project | fold or unfold it |
 | `n` | any line | create a project |
+| `r` | project | rename it |
 | `m` | space | move it to another project |
 | `c` | project | change its color |
 | `shift+↑` / `K` | project | move it one place up |
@@ -347,7 +364,7 @@ Herdr's own prefix key.
 | `q` / `esc` | any line | close the popup |
 | `ctrl+c` | everywhere | close the popup |
 
-"No project" can only be folded: it always stays last and has no color. A key pressed on the wrong line shows
+"No project" can only be folded: it always stays last and has no color or name of its own. A key pressed on the wrong line shows
 a hint that says what to select.
 
 ### In a menu or question
@@ -359,6 +376,8 @@ a hint that says what to select.
 | | `esc` | cancel |
 | Name of a new project | `enter` | continue to the color |
 | | `esc` | cancel |
+| New name of a project | `enter` | save |
+| | `esc` | cancel |
 | Delete question | `y` | delete |
 | | any other key | cancel |
 
@@ -367,9 +386,11 @@ a hint that says what to select.
 ```sh
 herdr-projects create <name> [color]       # save a new, empty project
 herdr-projects color <name> <color>        # change its color; "default" removes it
+herdr-projects rename <name> <new-name>    # give a project a new name; its color, place and spaces stay
 herdr-projects list                        # projects, their spaces with ids, agent status
 herdr-projects move <space-id> [project]   # put a space in a project; without one, take it out
 herdr-projects delete <name>               # remove a project; its spaces stay open
+herdr-projects next                        # go to the next agent that waits for you
 herdr-projects sync                        # update the sidebar now (also runs automatically)
 herdr-projects open                        # open the popup
 herdr-projects popup                       # the popup itself; Herdr runs this
@@ -384,8 +405,8 @@ herdr-projects move w2 web-shop
 ```
 
 - **Names** must be unique and not empty, with at most 80 characters, no control characters and no space at
-  either end. A new name also may not have bidi controls or line separators. `create` (and the popup) drops spaces
-  around a new name; the other commands take the name exactly as typed.
+  either end. A new name also may not have bidi controls or line separators. `create`, `rename` and the popup drop spaces
+  around a new name; other names are taken exactly as typed.
 - **Colors**: `default`, `red`, `orange`, `yellow`, `green`, `teal`, `blue`, `purple`, `gray`.
 - **Exit codes**: 2 for bad arguments, 1 for any other error. If a change is saved but the sidebar update
   fails, the command prints a warning and exits with 0.

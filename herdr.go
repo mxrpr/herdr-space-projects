@@ -76,14 +76,17 @@ func herdrResult[T any](args ...string) (T, error) {
 func hasError(e json.RawMessage) bool { return len(e) > 0 && string(e) != "null" }
 
 type herdrWorkspace struct {
-	ID     string            `json:"workspace_id"`
-	Label  string            `json:"label"`
-	Tokens map[string]string `json:"tokens"`
+	ID      string            `json:"workspace_id"`
+	Label   string            `json:"label"`
+	Tokens  map[string]string `json:"tokens"`
+	Focused bool              `json:"focused"`
 }
 
 type herdrAgent struct {
 	WorkspaceID string `json:"workspace_id"`
 	Status      string `json:"agent_status"`
+	PaneID      string `json:"pane_id"`
+	Focused     bool   `json:"focused"`
 }
 
 // snapshot is what herdr reports about open workspaces and agents.
