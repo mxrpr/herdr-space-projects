@@ -48,7 +48,7 @@ With many spaces open, Herdr's sidebar is one long list. The terminal plugin add
 - **A command line** for the same work, except switching spaces and reordering projects.
 
 The desktop app's mod also groups spaces into colored projects with a status sign, in the app's sidebar, where you work
-with the mouse. It keeps its own list of projects.
+with the mouse. There you can also give a space a colored label, such as "urgent". It keeps its own list of projects.
 See [Desktop app](#desktop-app).
 
 ### Example
@@ -245,6 +245,12 @@ project.
 | --- | --- | --- |
 | ![The space scratch is dragged onto the project data-platform](docs/images/app-drag.png) | ![Menu that moves checkout-api to another project](docs/images/app-move.png) | ![Menu with the colors for web-shop](docs/images/app-color.png) |
 
+To mark a space, right-click it and pick "Label…". Type a text, pick a color and press `enter`. The × in a label removes it.
+
+| Set a label and its color | Labels in the sidebar |
+| --- | --- |
+| ![Dialog with the label urgent and the color red](docs/images/app-label.png) | ![Sidebar with the labels urgent, review, beta and on hold after the names of four spaces](docs/images/app-labels.png) |
+
 | To | Do |
 | --- | --- |
 | Create a project | Click the folder button next to "Projects" |
@@ -254,7 +260,8 @@ project.
 | Reorder spaces | Drag them; the line shows where the space lands (only among spaces of one machine) |
 | Fold a project | Click its name |
 | Color, reorder or delete a project | Right-click its name |
-| Give a space a label, such as "urgent" | Right-click it and pick "Label…"; up to 20 characters, an empty field removes it. Pick a color below the field, by mouse or with the up and down keys. The label shows after the space's name; click its × to remove it |
+| Give a space a label, such as "urgent" | Right-click it and pick "Label…"; up to 20 characters. Pick a color by mouse or with the up and down keys; the first one is gray in the sidebar |
+| Remove a label | Click its ×, or save an empty label |
 | Rename or close a space, or use worktrees | Right-click it and pick "Space options…" |
 
 The signs, the color names and the rules for project names are the same as in the terminal version; the app's theme sets
