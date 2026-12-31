@@ -88,7 +88,8 @@ A second `ctrl+c` closes at once. Notices and errors wrap over several lines.
   plugin is removed, a space has no `project_tree` and so no name line. The same goes for a new space, or every
   space after a Herdr restart, while sync fails (such as on a broken `projects.json`).
 - The user's config shows them under `[ui.sidebar.spaces]` (README has the example): row 1 holds the nine color
-  tokens, then the three sign tokens; row 2 holds only `project_tree`, row 3 starts with `project_line`. Rows from
+  tokens, then the three sign tokens; row 2 holds only `project_tree`, row 3 starts with `project_line` and ends with
+  `project_steps` (see Step progress). Rows from
   an earlier version (with `project_item`, or `state_icon` and `workspace` in row 2) must be replaced.
 - Moving has no CLI command in 0.7.5, so it uses the socket method `workspace.move` (`workspace_id`, `insert_index`).
   Tokens use `herdr workspace report-metadata`.
@@ -133,6 +134,7 @@ A second `ctrl+c` closes at once. Notices and errors wrap over several lines.
   `c` starts on the current color. Project names in the tree use their color.
 - Coloring a project without open spaces says so in the message: it has no heading, so the sidebar shows no change.
 - Sync sets the right token and clears the plugin's other tokens on the same space in one call, only when something differs.
+  With `project_steps` that is at most 15 tokens, within Herdr's 16 per call.
 
 ## Status sign
 
@@ -151,6 +153,25 @@ A second `ctrl+c` closes at once. Notices and errors wrap over several lines.
 - Sync sets the sign with the color token in the same call, only when something differs; signs move with the heading.
 - Sync also runs on `pane.agent_status_changed`, `pane.agent_detected`, `pane.closed`, `tab.closed` and `pane.moved`,
   so the sign follows agents that start, stop, close or move. Sync reads both `workspace list` and `agent list`.
+
+## Step progress
+
+- `hooks/claude-steps.py`, a Claude Code hook (not a Herdr one), reports how many steps of the agent's own plan are
+  done as `<done>/<total>`: to the desktop app as the terminal label `projects.steps` (`hc label`), and to terminal Herdr
+  as the token `project_steps` (`report-metadata`), whichever it runs in (`HC_TERMINAL_ID`; `HERDR_ENV=1` with
+  `HERDR_WORKSPACE_ID`). Python 3 with only its standard library.
+- The steps: none on `SessionEnd`; the `todos` or `steps` list in the tool's input; else the task files of the session
+  in `tasks/<session_id>/` of the Claude config folder, also on `SessionStart` (a new or cleared session has none). No
+  steps, or all done, clears the value: the `✓` sign says done. A subagent's call (with `agent_id`) changes nothing.
+  `session_id` must be a plain name, as it is part of a path.
+- Hooks of parallel calls run at once, so the script holds a lock on its own file while it reads and sends: the last
+  one sends the newest state. A failure prints one line on stderr and exits with 1, which never blocks Claude; nothing
+  goes to stdout, which Claude reads on `SessionStart`. Each call has a 2 second timeout.
+- Sync never sets or changes `project_steps`, also with no projects saved, but clears it on a space without an agent
+  (its pane closed or the agent crashed), in the same call as the other tokens.
+- The app shows the steps after a space's name, summed over the agents of the space whose terminal has a valid label
+  (`/^\d{1,3}\/\d{1,3}$/`, total above 0, done at most total). It goes through the agents, as a crashed agent's
+  shell keeps its label. The narrow sidebar has them in the tooltip.
 
 ## Install
 

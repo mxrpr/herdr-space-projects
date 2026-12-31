@@ -3,7 +3,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   PALETTE, addProject, apply, checkName, checkNewName, clean, colorOf, group, labelOf, moveSpace, moves, projectStatus, readFolded,
-  readList, removeProject, renameProject, followRename, setColor, setLabel, shiftProject, spaceStatus, tail, targetOrder,
+  readList, removeProject, renameProject, followRename, setColor, setLabel, shiftProject, spaceStatus, stepsOf, tail, targetOrder,
 } from "./mods/projects/model.js";
 
 const sp = (id, machine = null, more = {}) => ({ id, name: id, machine, branch: null, ...more });
@@ -48,6 +48,22 @@ test("space status: blocked wins over working in one space", () => {
   assert.equal(spaceStatus("w2", ag), "working");
   assert.equal(spaceStatus("w3", ag), null);
   assert.equal(spaceStatus("w4", ag), null);
+});
+
+test("stepsOf adds up the steps of the agents in a space and ignores odd labels and terminals without an agent", () => {
+  const ag = [{ space: "w1", address: "t1" }, { space: "w1", address: "t2" }, { space: "w2", address: "t3" }, { space: "w3", address: "t5" },
+    { space: "w4", address: "t6" }, { space: "w4", address: "t7" }, { space: "w4", address: "t8" }, { space: "w4", address: "t9" },
+    { space: "w4", address: "t10" }];
+  const steps = v => ({ "projects.steps": v });
+  const terms = [{ address: "t1", labels: steps("3/7") }, { address: "t2", labels: steps("1/2") }, { address: "t3", labels: steps("0/4") },
+    { address: "t4", labels: steps("5/5") }, { address: "t5", labels: {} }, { address: "t6", labels: steps("8/7") },
+    { address: "t7", labels: steps("0/0") }, { address: "t8", labels: steps("1/1000") }, { address: "t9" }, { address: "t10", labels: steps(" 1/2") }];
+  assert.deepEqual(stepsOf("w1", ag, terms), { done: 4, total: 9 });
+  assert.deepEqual(stepsOf("w2", ag, terms), { done: 0, total: 4 });
+  assert.equal(stepsOf("w3", ag, terms), null); // no label
+  assert.equal(stepsOf("w4", ag, terms), null); // done > total, total 0, too long, no labels, a space
+  assert.equal(stepsOf("w5", ag, terms), null); // t4 has a label but no agent
+  assert.equal(stepsOf("w1", ag, []), null);
 });
 
 test("tail hides main, master and a branch equal to the name, and puts the machine first", () => {

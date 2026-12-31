@@ -35,7 +35,7 @@ for (const [name, code] of Object.entries({
       if (!name) throw new Error("unknown shared key " + k);
       return name;
     }
-    export const agents = () => app.agents, spaces = () => app.spaces, shared = k => app[slot(k)], setShared = (k, v) => { app[slot(k)] = v; },
+    export const agents = () => app.agents, terminals = () => app.terminals, spaces = () => app.spaces, shared = k => app[slot(k)], setShared = (k, v) => { app[slot(k)] = v; },
     run = (...c) => app.runs.push(c), notify = n => app.notes.push(n.body), openOverlay = o => app.opened.push(o), closeOverlay = () => app.closed++,
     props = () => app.props, layout = () => app.layout, checking = () => app.checking, theme = () => ({ working: "W", blocked: "B", ansi1: "RED", ansi4: "BLUE", border: "BORDER", muted: "MUTED", dim: "DIM", foreground: "FG" });`,
 })) {
@@ -51,7 +51,7 @@ const sp = (id, more = {}) => ({ id, name: id, machine: null, branch: null, acti
 const start = (list, spaces, props = {}, labels = undefined) => {
   const store = {};
   globalThis.localStorage = { getItem: k => store[k] ?? null, setItem: (k, v) => { store[k] = v; app.saves++; } };
-  Object.assign(app, { list, labels, spaces, props, agents: [], runs: [], notes: [], opened: [], scrolls: [], saves: 0, closed: 0,
+  Object.assign(app, { list, labels, spaces, props, agents: [], terminals: [], runs: [], notes: [], opened: [], scrolls: [], saves: 0, closed: 0,
     layout: null, checking: false, input: null });
   const view = new Projects();
   view.init({}, cx);
@@ -255,6 +255,24 @@ test("a label shows as a chip after the space's name, with its full text as tool
   const broken = start([{ name: "a", spaces: ["w1"] }], [sp("w1")], {}, ["urgent"]);
   assert.equal(find(broken, "label-w1"), undefined);
   assert.equal(find(broken, "unlabel-w1"), undefined);
+});
+
+test("an agent's steps show after the space's name, before its label, and in the rail's tooltip", () => {
+  const view = start([{ name: "a", spaces: ["w1", "w2"] }], [sp("w1"), sp("w2"), sp("w3")], {}, { w1: "urgent" });
+  app.agents = [{ space: "w1", address: "t1" }, { space: "w3", address: "t3" }];
+  app.terminals = [{ address: "t1", labels: { "projects.steps": "3/7" } }, { address: "t2", labels: { "projects.steps": "1/2" } },
+    { address: "t3", labels: { "projects.steps": "2/5" } }];
+  const kids = id => find(view, `space-${id}`).kids[0].kids.map(k => k.calls.id?.[0] ?? k.kids.find(c => typeof c === "string") ?? "");
+  assert.deepEqual(kids("w1").slice(-4), ["w1", "steps-w1", "label-w1", ""]);
+  const steps = find(view, "steps-w1");
+  assert.deepEqual([steps.kids, steps.calls.tooltip, steps.calls.text_size], [["3/7"], ["3 of 7 steps done"], [11.5]]);
+  assert.ok(steps.calls.flex_none);
+  assert.equal(find(view, "steps-w2"), undefined); // t2's label has no agent
+  assert.deepEqual(find(view, "steps-w3").kids, ["2/5"]); // No project
+  app.layout = narrow;
+  assert.deepEqual(find(view, "space-w1").calls.tooltip, ["a / w1 · urgent · 3/7 steps"]);
+  assert.deepEqual(find(view, "space-w1").calls.accessibility_label, ["a / w1 · urgent · 3/7 steps"]);
+  assert.deepEqual(find(view, "space-w2").calls.tooltip, ["a / w2"]);
 });
 
 test("the × in a chip removes only that label, without selecting or dragging the space", () => {

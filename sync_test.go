@@ -887,3 +887,29 @@ func TestRenameSyncs(t *testing.T) {
 	}
 	check(t, "herdr calls", strings.Fields(readFile(t, filepath.Join(fake, "calls"))), nil)
 }
+
+// The hook sets project_steps; sync clears it only on a space without an
+// agent, also without projects, and never sends a call just to keep it.
+func TestSyncStepsToken(t *testing.T) {
+	const steps = `"project_steps":"3/7",`
+	for _, tc := range []struct {
+		name, projects, list string
+		want                 []string
+	}{
+		{"cleared without an agent", `[{"name":"app","workspaces":["w1","w2"]}]`,
+			spaces(sp("w1", steps+`"project":"app","project_working":"●","project_tree":"├● label-w1","project_line":"│"`), sp("w2", steps+treeLast.json("w2"))),
+			[]string{md("w2", "--clear-token project_steps")}},
+		{"cleared without projects", `[]`,
+			spaces(sp("w1", steps+`"project_tree":"label-w1"`), sp("w2", steps+`"project_tree":"label-w2"`)),
+			[]string{md("w2", "--clear-token project_steps")}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			config, fake, _ := syncSetup(t, tc.projects, tc.list)
+			writeHerdrState(t, fake, tc.list, `{"workspace_id":"w1","agent_status":"working"}`)
+			if err := syncSidebar(config); err != nil {
+				t.Fatal(err)
+			}
+			check(t, "tokens", metadataCalls(t, fake), tc.want)
+		})
+	}
+}

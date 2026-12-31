@@ -30,6 +30,7 @@ Then add the popup key and the project names, see [Installation](#steps). For th
 - [Keyboard shortcuts](#keyboard-shortcuts)
 - [Command line](#command-line)
 - [Sidebar](#sidebar)
+- [Step progress](#step-progress)
 - [Where projects are saved](#where-projects-are-saved)
 - [Troubleshooting](#troubleshooting)
 - [Limits](#limits)
@@ -47,6 +48,8 @@ With many spaces open, Herdr's sidebar is one long list. The terminal plugin add
 - **A status sign per project**: `●` working, `!` waiting for you, `✓` nothing working or waiting.
 - **Everything in the same popup**: create, rename, color, reorder and delete projects, and move spaces between them.
 - **A command line** for the same work, except switching spaces and reordering projects.
+- **The steps of a Claude Code agent**, such as `3/7` done, beside its space, also in the desktop app. It needs a hook:
+  see [Step progress](#step-progress).
 
 The desktop app's mod also groups spaces into colored projects with a status sign, in the app's sidebar, where you work
 with the mouse. There you can also give a space a colored label, such as "urgent". It keeps its own list of projects.
@@ -170,7 +173,7 @@ sidebar. The plugin cannot set them itself, as they are in your own Herdr config
        { token = "$project_done", fg = "#9ece6a", bold = true },
      ],
      [{ token = "$project_tree", fg = "#d8dee9" }],
-     [{ token = "$project_line", fg = "#d8dee9" }, "branch", "git_status"],
+     [{ token = "$project_line", fg = "#d8dee9" }, "branch", "git_status", { token = "$project_steps", fg = "#a9b1d6" }],
    ]
    ```
 
@@ -277,13 +280,14 @@ To mark a space, right-click it and pick "Label…". Type a text, pick a color a
 | Rename, color, reorder or delete a project | Right-click its name |
 | Give a space a label, such as "urgent" | Right-click it and pick "Label…"; up to 20 characters. Pick a color by mouse or with the up and down keys; the first one is gray in the sidebar |
 | Remove a label | Click its ×, or save an empty label |
+| See how far an agent is | `3/7` after a space's name: its Claude Code agent has done 3 of 7 steps. It needs a hook, see [Step progress](#step-progress) |
 | Rename or close a space, or use worktrees | Right-click it and pick "Space options…" |
 
 The signs, the color names and the rules for project names are the same as in the terminal version; the app's theme sets
 the exact colors. The menus also take the arrow keys, `enter` and `esc`.
 
-If you make the sidebar narrow, it shows one letter per space, in the color of its project; point at it to see the names
-and the label.
+If you make the sidebar narrow, it shows one letter per space, in the color of its project; point at it to see the names,
+the label and the steps.
 There you can select a space or right-click it, but not drag or fold, and no signs show.
 
 ### What is different
@@ -463,6 +467,63 @@ project. If the update fails after your change, the change is still saved and yo
 saved, the plugin leaves the order alone and clears its project names, signs and lines, but keeps each space's
 plain name, without tree signs.
 
+## Step progress
+
+Beside a space, `3/7` says that its Claude Code agent has done 3 of the 7 steps of its own plan. The desktop app shows it
+after the space's name, terminal Herdr after the branch.
+
+<img src="docs/images/app-steps.png" width="268" alt="The desktop app's sidebar: storefront 3/7, checkout-api 1/4 with the label urgent, ios-app 5/6">
+
+- Only for Claude Code, and only when the agent makes a step list. Short tasks have none.
+- It goes away when all steps are done (the `✓` says that), when the session ends, and when no agent is left in the
+  space.
+- A subagent's list is not counted.
+- It needs `python3`.
+
+A Claude Code hook, `hooks/claude-steps.py`, reports the steps. To set it up:
+
+1. Download the hook:
+
+   ```sh
+   mkdir -p ~/.claude/hooks
+   curl -fsSL -o ~/.claude/hooks/claude-steps.py https://raw.githubusercontent.com/mxrpr/herdr-space-projects/main/hooks/claude-steps.py
+   ```
+
+2. Merge this into `hooks` in `~/.claude/settings.json`, next to the hooks you already have:
+
+   ```json
+   {
+     "hooks": {
+       "PostToolUse": [{
+         "matcher": "TodoWrite|TaskCreate|TaskUpdate",
+         "hooks": [{ "type": "command", "command": "python3 ~/.claude/hooks/claude-steps.py", "timeout": 10 }]
+       }],
+       "SessionStart": [{
+         "matcher": "startup|resume|clear",
+         "hooks": [{ "type": "command", "command": "python3 ~/.claude/hooks/claude-steps.py", "timeout": 10 }]
+       }],
+       "SessionEnd": [{
+         "hooks": [{ "type": "command", "command": "python3 ~/.claude/hooks/claude-steps.py", "timeout": 10 }]
+       }]
+     }
+   }
+   ```
+
+   `SessionStart` leaves out `compact` on purpose: the hook would not find a `TodoWrite` list then, and would clear it.
+   Sessions that are already open need a restart.
+
+3. **Only for terminal Herdr:** add `{ token = "$project_steps", fg = "#a9b1d6" }` at the end of the third row in your
+   `config.toml`, after `"git_status"` (as in [Installation](#steps)), and run `herdr server reload-config`.
+
+Limits:
+
+- With several agents in one space, the app adds up their steps; terminal Herdr shows the one that reported last.
+- Herdr loses the steps when it restarts. They show again at the agent's next step.
+- A tool of a Claude Code mod that answers its calls itself runs no hooks. Such a mod can run the script itself, with
+  `{"tool_input": {"steps": [{"status": "completed"}, ...]}}` on stdin.
+
+To remove it, delete the three entries from `~/.claude/settings.json`, then `~/.claude/hooks/claude-steps.py`.
+
 ## Where projects are saved
 
 In `projects.json`, in the folder that `herdr plugin config-dir mxrpr.projects` prints:
@@ -518,6 +579,7 @@ herdr plugin log list --plugin mxrpr.projects --limit 10
 | Spaces are not indented, or have no tree lines | Use the three rows from [Installation](#steps) and reload the config. |
 | Two dots before each space name, or each name twice | You have the rows of an earlier version: use the three rows from [Installation](#steps) and reload the config. |
 | A space has no name | Run `herdr-projects sync` and fix the error it prints, if any (such as a broken `projects.json`). A new space gets its name at the plugin's next update; if the plugin is removed, delete the rows. |
+| No steps beside a space | The agent has no step list yet, or its session started before the setup: restart it. Check that `python3` runs. In terminal Herdr, add `$project_steps` to the rows. |
 | Spaces are gone from their projects | Restore `projects.json.bak`, see [Where projects are saved](#where-projects-are-saved). |
 | "not a valid project list" or "fix or remove it" | Fix or remove `projects.json` (the message names the problem, such as a name used twice). The plugin never overwrites a file it cannot read. |
 

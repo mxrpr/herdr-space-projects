@@ -7,7 +7,7 @@ behaviour updates both.
 ## Commands
 
 ```sh
-./check.sh                                           # before reporting done and before installing: gofmt, vet, tests (also the app mod's, with node)
+./check.sh                                           # before reporting done and before installing: gofmt, vet, tests (also the app mod's, with node, and the hook's, with python3)
 go test -run TestStatusSign ./...                    # one test
 go build -o /dev/null .                              # compile check only
 ```
@@ -56,6 +56,7 @@ Herdr event or startup --> sync -----------------------------+
 CLI command -----+                                           v
 popup key -------+--> projects.go action --> updateProjects --> syncSidebar --> Herdr
                                              (projects.json)    (order, tokens)
+Claude Code hook --> hooks/claude-steps.py --> Herdr (project_steps) and the app (terminal label projects.steps)
 ```
 
 `herdr-plugin.toml` is the contract with Herdr: the popup pane, the `open` and `next` actions (which the user binds to
@@ -126,6 +127,18 @@ control characters, 80 characters, trim), or every sync would send a long label 
 nothing moves and all our tokens are cleared but `project_tree`, which holds the plain label (none for an empty
 label: Herdr clears a token set to "").
 
+`project_steps` (`stepsToken`) is the hook's: sync only clears it on a space without an agent, with or without projects,
+as nobody else would once the pane closes or the agent crashes.
+
+### Step progress hook
+
+`hooks/claude-steps.py` is a Claude Code hook, not a Herdr one: Python 3, stdlib only, no link with the Go program but the
+token name and `mxrpr.projects`. It counts the steps (TodoWrite's `todos`, a tool's `steps`, else
+`tasks/<session_id>/*.json` of the Claude config folder) and sends `done/total`, or a clear, to `hc label` and
+`herdr workspace report-metadata`. It ignores subagents, holds a `flock` on its own file around reading and sending (hooks
+of parallel calls run at once), writes nothing to stdout (Claude reads it on `SessionStart`) and exits 1, never 2 (block),
+on a failure. `hooks/claude-steps.test.py` runs it with fake `hc` and `herdr` and an environment built from scratch.
+
 There are two status rules, on purpose:
 
 | Where | Function | Order |
@@ -169,6 +182,7 @@ The app's API is in `~/.config/herdr-app/AGENTS.md` and `herdr.d.ts`.
   which share `Prompt`. `saveLabel` writes `projects.labels`, the only other value the mod changes; the dialog and the
   chip's × use it. These run in overlay
   copies of the mod, so they read the stored value again when they act.
+- **`model.js`** also has `stepsOf`, which sums the `projects.steps` labels of the terminals of a space's agents.
 - **`main.js`**: the sidebar. `app/view.test.mjs` tests it and the menus with stubs of the app's modules, which can't find a
   wrong app call, layout or focus.
 - **`app/install.sh`**: installs or updates the mod, from the clone it is in or from GitHub's `main` when run through a pipe.
@@ -193,7 +207,7 @@ The mod uses parts of the app's own mods, which an app update can change without
   `updateProjects` and returns `withSync(dir, msg)`; a key in `handleKey` that runs the wrapper through `act`; if wanted, a command in `run` and `usage`. Add it to the footer and both docs.
 - **A color**: a line in `palette`, the token in the config example in `README.md`, the color tables and the color
   list under "Command line" in `README.md`, the color table in `plan.md`, the token counts ("nine" in `plan.md`,
-  "12 are used" and "ours are 14" below), the list in `TestStoreColors` and `TestMainExitCodes`, and the user's own `config.toml`.
+  "12 are used" and "ours are 15" below), the list in `TestStoreColors` and `TestMainExitCodes`, and the user's own `config.toml`.
   The usage text reads `palette` itself. `TestPaletteTokens` checks herdr's limit of 16. For the desktop mod: `PALETTE` and
   `THEME` in `app/mods/projects/model.js` (project and label colors both use them), its color test, and the `PALETTE`
   copy in `app/view.test.mjs`.
@@ -225,7 +239,7 @@ unknown event when the plugin is linked.
 - A token's color comes from the user's `config.toml`, never from its value. So each color and each sign
   is its own token; a new one needs a line in the user's config too (see README.md). Max 16 tokens
   per row, and colors and signs share one row: 12 are used. One `report-metadata` call takes at most 16
-  tokens; ours are 14. `TestPaletteTokens` checks the limit.
+  tokens; ours are 15, of which sync only clears `project_steps`. `TestPaletteTokens` checks the limit.
 - Tokens are lost when Herdr restarts; the startup sync restores them.
 - A space whose last shell exits sends `pane.exited` but no `workspace.closed`.
 - `workspace.renamed` comes from a rename (Herdr's own UI, CLI or socket), not from `report-metadata`, whose

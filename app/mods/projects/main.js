@@ -2,8 +2,8 @@
 // herdr-projects plugin. The list is shared("projects.list"), the labels shared("projects.labels"); see model.js.
 import { View, div } from "gpui-kit";
 import { h_flex, v_flex, ScrollHandle } from "gpui-base";
-import { agents, checking, layout, props, run, shared, spaces, theme } from "herdr";
-import { SIGNS, clean, colorOf, followRename, group, labelOf, moveSpace, projectStatus, readFolded, readList, spaceStatus, tail } from "./model.js";
+import { agents, checking, layout, props, run, shared, spaces, terminals, theme } from "herdr";
+import { SIGNS, clean, colorOf, followRename, group, labelOf, moveSpace, projectStatus, readFolded, readList, spaceStatus, stepsOf, tail } from "./model.js";
 import { KEY, LABELS, Label, Menu, NewProject, RenameProject, commit, icon, openNewProject, openProjectMenu, openSpaceMenu, saveLabel, warn } from "./menus.js";
 
 const FOLDED = "projects.folded";
@@ -124,9 +124,10 @@ export default class Projects extends View {
       .child(line().top(14).w(width).h(1));
   }
 
-  // One space under its project: its tree line, sign, name, label and branch. `project` is undefined with no projects at all.
-  space(t, s, last, project, flat, ag) {
+  // One space under its project: its tree line, sign, name, steps, label and branch. `project` is undefined with no projects at all.
+  space(t, s, last, project, flat, ag, terms) {
     const status = spaceStatus(s.id, ag); // with none, the tree line runs on to the name
+    const steps = stepsOf(s.id, ag, terms);
     const text = tail(s);
     const label = labelOf(this.labels, s.id);
     const tint = label && label.color !== "default" ? colorOf(t, label.color) : null; // the default stays neutral
@@ -160,6 +161,8 @@ export default class Projects extends View {
         .when(Boolean(status) || project === undefined, el => el.child(h_flex().w(10).flex_none().justify_center()
           .when(Boolean(status), slot => slot.text_color(t[status]).child(SIGNS[status]))))
         .child(div().flex_initial().min_w(48).truncate().text_color(s.active ? t.foreground : t.muted).child(clean(s.name)))
+        .when(Boolean(steps), el => el.child(div().id(`steps-${s.id}`).flex_none().text_size(11.5).text_color(t.dim)
+          .tooltip(`${steps.done} of ${steps.total} steps done`).child(`${steps.done}/${steps.total}`)))
         // The branch on the right gives way first, then the label and the name; the × is never cut.
         .when(Boolean(label), el => el.child(h_flex().id(`label-${s.id}`).flex_initial().min_w(40).max_w(96).gap(2).pl(5).pr(1)
           .items_center().rounded(5).border_1().border_color(tint ?? t.border).text_size(11).text_color(tint ?? t.muted)
@@ -175,7 +178,7 @@ export default class Projects extends View {
           .when(Boolean(text), el => el.child(div().min_w(0).max_w(110).truncate().tooltip(text).child(text)))));
   }
 
-  rows(t, list, groups, ag) {
+  rows(t, list, groups, ag, terms) {
     const flat = groups.flatMap(g => g.spaces);
     const out = [];
     this.activeAt = -1;
@@ -184,7 +187,7 @@ export default class Projects extends View {
       if (list.length) out.push(this.heading(t, list, g, ag));
       if (list.length && this.folded.has(name)) continue;
       g.spaces.forEach((s, k) => {
-        let row = this.space(t, s, k === g.spaces.length - 1, list.length ? name : undefined, flat, ag);
+        let row = this.space(t, s, k === g.spaces.length - 1, list.length ? name : undefined, flat, ag, terms);
         // One child, so that scrolling to the space shows its project's name too.
         if (s.active && k === 0 && list.length) row = v_flex().flex_none().child(out.pop()).child(row);
         out.push(row);
@@ -194,13 +197,15 @@ export default class Projects extends View {
     return out;
   }
 
-  rail(t, list, groups) {
+  rail(t, list, groups, ag, terms) {
     const out = [];
     this.activeAt = -1;
     for (const g of groups) for (const s of g.spaces) {
       if (s.active) this.activeAt = out.length;
       const name = list.length ? `${g.project?.name ?? "No project"} / ${s.name}` : s.name;
-      const where = clean([name, labelOf(this.labels, s.id)?.text, s.machine].filter(Boolean).join(" · "));
+      const steps = stepsOf(s.id, ag, terms);
+      const where = clean([name, labelOf(this.labels, s.id)?.text, steps && `${steps.done}/${steps.total} steps`, s.machine]
+        .filter(Boolean).join(" · "));
       out.push(h_flex().flex_none().justify_center().child(h_flex().id(`space-${s.id}`).w(RAIL_CELL).h(26).rounded(6)
         .justify_center().items_center()
         .when(s.active, el => el.bg(t.selected))
@@ -233,7 +238,8 @@ export default class Projects extends View {
     const sp = spaces();
     const groups = group(projects, sp);
     const narrow = narrowWidth();
-    const rows = narrow ? this.rail(t, projects, groups) : this.rows(t, projects, groups, agents());
+    const ag = agents(), terms = terminals();
+    const rows = narrow ? this.rail(t, projects, groups, ag, terms) : this.rows(t, projects, groups, ag, terms);
     const active = sp.find(s => s.active)?.id;
     const drawn = this.activeAt >= 0;
     // Not when only its line moves: folding a project would scroll the list away from the mouse.

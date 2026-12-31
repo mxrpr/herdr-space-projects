@@ -181,6 +181,11 @@ var statusSigns = []struct{ token, sign, status string }{
 // branch, draw a group's spaces as a tree under the project name.
 const treeToken, lineToken = "project_tree", "project_line"
 
+// stepsToken is set by the Claude Code hook (hooks/claude-steps.py), never by
+// sync. Sync only clears it on a space without an agent, as nobody else does
+// once the pane closes or the agent crashes.
+const stepsToken = "project_steps"
+
 // blank is U+2800, the braille blank: herdr trims whitespace from token
 // values but not this, so it can keep a column.
 const blank = "\u2800"
@@ -226,7 +231,7 @@ func tokenValue(s string) string {
 	return strings.TrimSpace(s)
 }
 
-// pluginTokens are all tokens sync sets; any other token is not ours.
+// pluginTokens are all tokens sync sets or clears; any other token is not ours.
 var pluginTokens = func() []string {
 	var tokens []string
 	for _, c := range palette {
@@ -235,7 +240,7 @@ var pluginTokens = func() []string {
 	for _, s := range statusSigns {
 		tokens = append(tokens, s.token)
 	}
-	return append(tokens, treeToken, lineToken)
+	return append(tokens, treeToken, lineToken, stepsToken)
 }()
 
 // statusSign returns the status token and sign of a group; every group
@@ -263,12 +268,12 @@ func statusSign(g Group, agents []herdrAgent) (token, sign string) {
 
 // setHeadings gives the first space of each group the token of the group's
 // color, holding the group's name, and the group's status sign, and every
-// space the tree tokens; every other plugin token is cleared on a space.
-// Without projects each space keeps only its label in treeToken. Tokens not
-// in pluginTokens are not ours and stay. A space gets one call, and only
-// when its tokens differ; a failing space does not stop the others, but a
-// timeout does: herdr is stuck, and each further call would wait
-// herdrTimeout too.
+// space the tree tokens; every other plugin token is cleared on a space,
+// stepsToken only when no agent runs there. Without projects each space
+// keeps only its label in treeToken. Tokens not in pluginTokens are not
+// ours and stay. A space gets one call, and only when its tokens differ; a
+// failing space does not stop the others, but a timeout does: herdr is
+// stuck, and each further call would wait herdrTimeout too.
 func setHeadings(groups []Group, agents []herdrAgent, hasProjects bool) []error {
 	var errs []error
 	for _, g := range groups {
@@ -286,6 +291,9 @@ func setHeadings(groups []Group, agents []herdrAgent, hasProjects bool) []error 
 				// The user's row 2 holds only treeToken, so it keeps the name.
 				// Herdr clears a token set to "", so an empty label is left out.
 				want[treeToken] = tokenValue(w.Label)
+			}
+			if have, set := w.Tokens[stepsToken]; set && w.Status != noAgent {
+				want[stepsToken] = have // the hook's value stays as it is
 			}
 			var args []string
 			for _, token := range pluginTokens {

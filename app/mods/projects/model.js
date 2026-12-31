@@ -186,6 +186,21 @@ export function spaceStatus(id, agents) {
   return null;
 }
 
+// The steps done of the agents in space `id`, { done, total }, or null: the sum of the "projects.steps" labels
+// (hooks/claude-steps.py) of their terminals. Only through an agent: a crashed agent's shell keeps its label.
+// Labels are hand-editable, so an odd one is ignored.
+export function stepsOf(id, agents, terminals) {
+  const at = new Set(agents.filter(a => a.space === id).map(a => a.address));
+  let done = 0, total = 0;
+  for (const term of terminals) {
+    const m = at.has(term.address) && /^(\d{1,3})\/(\d{1,3})$/.exec(term.labels?.["projects.steps"]);
+    if (!m || +m[2] === 0 || +m[1] > +m[2]) continue;
+    done += +m[1];
+    total += +m[2];
+  }
+  return total ? { done, total } : null;
+}
+
 // The dim text after a space's name: the machine of a remote space first, so a long branch
 // can't truncate it away, then the branch unless usual (main, master) or its name.
 export function tail(space) {
