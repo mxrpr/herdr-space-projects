@@ -242,13 +242,22 @@ test("readFolded keeps names and null, and survives bad text", () => {
 });
 
 test("labelOf shows a space's label cleaned, and null for none or anything hand-edited wrong", () => {
-  const labels = { w1: "urgent", w2: "a\u202eb\u2028", w3: " \u3000", w4: 7, w5: "" };
-  assert.equal(labelOf(labels, "w1"), "urgent");
-  assert.equal(labelOf(labels, "w2"), "ab");
-  for (const id of ["w3", "w4", "w5", "w9", "constructor", "toString"]) assert.equal(labelOf(labels, id), null, id);
+  const labels = { w1: "urgent", w2: "a\u202eb\u2028", w3: " \u3000", w4: 7, w5: "", w6: { text: "x" }, w7: { text: 3, color: "red" },
+    w8: [], w10: null, w11: { color: "red" }, w12: { text: " ", color: "red" } };
+  const label = (text, color = "default") => ({ text, color });
+  assert.deepEqual(labelOf(labels, "w1"), label("urgent"));
+  assert.deepEqual(labelOf(labels, "w2"), label("ab"));
+  assert.deepEqual(labelOf(labels, "w6"), label("x"));
+  for (const id of ["w3", "w4", "w5", "w7", "w8", "w9", "w10", "w11", "w12", "constructor", "toString"])
+    assert.equal(labelOf(labels, id), null, id);
   for (const bad of [undefined, null, "w1", ["urgent"], 3]) assert.equal(labelOf(bad, "w1"), null, JSON.stringify(bad));
   assert.equal(labelOf(["urgent"], "0"), null);
   assert.equal(labelOf(Object.create({ w1: "inherited" }), "w1"), null); // only its own entries
+  // A known color is kept; an unknown or non-text one is the default, so a hand edit can't break the render.
+  const colored = { a: { text: "u\u202e1", color: "red" }, b: { text: "2", color: "pink" }, c: { text: "3", color: 4 },
+    d: { text: "4", color: "constructor" }, e: { text: "5", color: "default" } };
+  assert.deepEqual(["a", "b", "c", "d", "e"].map(id => labelOf(colored, id)),
+    [label("u1", "red"), label("2"), label("3"), label("4"), label("5")]);
 });
 
 test("setLabel sets, changes and removes one label, keeps the others and leaves its input alone", () => {
@@ -260,6 +269,18 @@ test("setLabel sets, changes and removes one label, keeps the others and leaves 
   assert.deepEqual(labels, { w1: "urgent", w2: "later" });
   assert.deepEqual(setLabel(undefined, "w1", "a"), { w1: "a" });
   assert.deepEqual(setLabel(null, "w1", "a"), { w1: "a" });
+});
+
+test("setLabel saves a color other than the default as an object, and the default or an unknown one as the text", () => {
+  const labels = Object.freeze({ w1: Object.freeze({ text: "urgent", color: "red" }), w2: "later", w3: { text: "x", color: "pink" } });
+  assert.deepEqual(setLabel(labels, "w2", "later", "blue"),
+    { w1: { text: "urgent", color: "red" }, w2: { text: "later", color: "blue" }, w3: { text: "x", color: "pink" } });
+  assert.deepEqual(setLabel(labels, "w1", "urgent", "default"), { w1: "urgent", w2: "later", w3: { text: "x", color: "pink" } });
+  assert.deepEqual(setLabel(labels, "w1", "urgent"), { w1: "urgent", w2: "later", w3: { text: "x", color: "pink" } });
+  for (const unknown of ["pink", "constructor", undefined, null, 3])
+    assert.deepEqual(setLabel({}, "w1", "a", unknown), { w1: "a" }, String(unknown));
+  assert.deepEqual(setLabel(labels, "w1", "", "red"), { w2: "later", w3: { text: "x", color: "pink" } });
+  assert.deepEqual(labels, { w1: { text: "urgent", color: "red" }, w2: "later", w3: { text: "x", color: "pink" } });
 });
 
 test("setLabel refuses hidden characters, more than 20 code points and a stored value that isn't an object", () => {

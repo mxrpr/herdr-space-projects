@@ -161,10 +161,14 @@ a space on its own. It differs in this:
   A value that is not a valid list is shown as an error, and every edit is refused until it is fixed; "Label…" and "Space
   options…" still work.
 - A space can have a label, set with "Label…" in its menu and shown after its name (in the narrow sidebar, in its
-  tooltip). The labels are the shared value `projects.labels`: `{"<space id>": "text"}`, apart from the list, so they
-  work without projects and with an invalid list, and stay when a space moves or its project is deleted. A label has
+  tooltip). A × in the label removes it with one click; the narrow sidebar has none. The label dialog also picks one of the
+  nine colors (up and down keys, or a click); Save keeps text and color together. The labels are the shared value
+  `projects.labels`: `{"<space id>": "text"}`, or `{"<space id>": {"text", "color"}}` for a color other than the default,
+  apart from the list, so they work without projects and with an invalid list, and stay when a space moves or its project
+  is deleted. A label has
   at most 20 characters and no control characters, bidi controls or line separators; an empty one is removed. A value
-  that is not an object is shown as no labels, and a label edit is refused until it is fixed.
+  that is not an object is shown as no labels, and a label edit is refused until it is fixed. An entry that is neither
+  text nor an object with text is no label; an unknown color is the default, which is saved as the plain text.
 - Ids of closed spaces are kept, also in the labels: the mod can't tell a closed space from one whose machine isn't connected. The app's ids are
   long and random, so an old one doesn't match a new space.
 - Empty projects show, projects fold (saved per project name), and with no projects the list is plain.

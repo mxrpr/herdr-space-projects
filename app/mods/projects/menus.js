@@ -53,7 +53,24 @@ export function openNewProject(space) {
 }
 
 function openLabel(space) {
-  openOverlay({ mod: "projects", kind: "dialog", width: 380, height: 230, props: { dialog: "label", space } });
+  // The new project dialog's height plus the color row: 14 px above it and 33 px of swatches.
+  openOverlay({ mod: "projects", kind: "dialog", width: 380, height: 230 + 14 + 33, props: { dialog: "label", space } });
+}
+
+// The row of color swatches, in the project menu and the label dialog. `checked` gets the check mark; with `on`,
+// the row is the menu's selected item and swatch `outlined` has the keyboard outline. A click calls pick(index).
+function swatches(t, { on, outlined, checked, pick }) {
+  return h_flex().id("projects-swatches").h(33).px(6).flex_none().items_center().rounded(7)
+    .when(on, el => el.bg(t.selected))
+    .children(PALETTE.map((name, j) => h_flex().id(`swatch-${name}`).size(20).items_center().justify_center().rounded(5)
+      .accessibility_label(name).tooltip(name).cursor_pointer().hover(s => s.bg(t.hover))
+      .when(on && j === outlined, el => el.border_1().border_color(t.foreground))
+      .on_click((_e, cx) => {
+        pick(j);
+        cx.notify();
+      })
+      .child(h_flex().size(14).items_center().justify_center().rounded(4).bg(colorOf(t, name))
+        .when(name === checked, el => el.child(icon("check", 10).text_color(t.popover))))));
 }
 
 export class Menu {
@@ -137,24 +154,9 @@ export class Menu {
     return item.dot ? box.child(div().size(8).rounded(3).bg(colorOf(t, item.dot))) : box;
   }
 
-  swatches(t, item, on, selected) {
-    return h_flex().id("projects-swatches").h(33).px(6).flex_none().items_center().rounded(7)
-      .when(on, el => el.bg(t.selected))
-      .children(PALETTE.map((name, j) => h_flex().id(`swatch-${name}`).size(20).items_center().justify_center().rounded(5)
-        .accessibility_label(name).tooltip(name).cursor_pointer().hover(s => s.bg(t.hover))
-        .when(on && j === this.colorAt, el => el.border_1().border_color(t.foreground))
-        .on_click((_e, cx) => {
-          this.colorAt = j;
-          item.action();
-          cx.notify();
-        })
-        .child(h_flex().size(14).items_center().justify_center().rounded(4).bg(colorOf(t, name))
-          .when(name === selected, el => el.child(icon("check", 10).text_color(t.popover))))));
-  }
-
   row(t, item, i, selected) {
     const on = i === this.at;
-    if (item.swatches) return this.swatches(t, item, on, selected);
+    if (item.swatches) return swatches(t, { on, outlined: this.colorAt, checked: selected, pick: j => { this.colorAt = j; item.action(); } });
     const row = h_flex().id(`projects-item-${i}`).h(31).px(8).gap(9).rounded(7).items_center().flex_none()
       .text_color(t.foreground).when(on, el => el.bg(t.selected)).hover(s => s.bg(t.hover)).cursor_pointer()
       .on_click((_e, cx) => {
@@ -186,7 +188,8 @@ export class Menu {
 }
 
 // A one-field dialog, after the shipped prompt. `save(text)` gets the trimmed text and returns why it was
-// refused, or null; a refused text stays, with the reason under it.
+// refused, or null; a refused text stays, with the reason under it. A subclass may add `more(t)`, drawn above
+// the buttons, and `key(e)`, which returns true for a key it used.
 class Prompt {
   constructor(cx, { title, caption, button, value }) {
     Object.assign(this, { title, caption, button });
@@ -213,9 +216,10 @@ class Prompt {
       .hover(s => s.opacity(0.88)).on_click(action).child(text);
     return v_flex().id("projects-dialog").track_focus(this.handle)
       .on_key_down((e, cx) => {
-        if (e.key !== "escape") return;
-        closeOverlay(props().overlay);
+        if (e.key === "escape") closeOverlay(props().overlay);
+        else if (!this.key?.(e)) return;
         cx.stop_propagation();
+        cx.notify();
       })
       .w_full().min_h(0).p(18).bg(t.popover).text_color(t.foreground)
       .child(h_flex().items_center().child(div().flex_1().text_size(15).font_semibold().child(this.title))
@@ -224,6 +228,7 @@ class Prompt {
       .child(Input.new(this.input).h(36).px(10).rounded(9).border_1().border_color(this.inputFocused ? t.accent : t.input)
         .bg(t.background).text_size(12.8).text_color(t.foreground))
       .when(Boolean(this.error), el => el.child(div().pt(6).text_size(11.5).text_color(t.blocked).child(this.error)))
+      .when(Boolean(this.more), el => el.child(this.more(t)))
       .child(h_flex().pt(20).gap(8).justify_end()
         .child(button("dialog-cancel", "Cancel", false, () => closeOverlay(props().overlay)))
         .child(button("dialog-save", this.button, true, (_e, cx) => { this.submit(); cx.notify(); })));
@@ -245,20 +250,39 @@ export class NewProject extends Prompt {
   }
 }
 
-// A space's label. It reads the labels again when it saves, as `commit` does the list.
+// Sets space `id`'s label and color in the labels as stored now ("" removes it), as `commit` does the list.
+// Returns why nothing was saved, or null.
+export function saveLabel(id, text, color) {
+  try {
+    setShared(LABELS, setLabel(shared(LABELS), id, text, color));
+    return null;
+  } catch (e) {
+    return e.message;
+  }
+}
+
+// A space's label and its color. A swatch only picks the color; Save keeps text and color together.
 export class Label extends Prompt {
   constructor(options, cx) {
-    super(cx, { title: "Label", caption: "Up to 20 characters; empty removes the label", button: "Save",
-      value: labelOf(shared(LABELS), options.space) ?? "" });
+    const label = labelOf(shared(LABELS), options.space);
+    super(cx, { title: "Label", caption: "Up to 20 characters; empty removes the label", button: "Save", value: label?.text ?? "" });
     this.space = options.space;
+    this.colorAt = PALETTE.indexOf(label?.color ?? "default");
   }
 
   save(text) {
-    try {
-      setShared(LABELS, setLabel(shared(LABELS), this.space, text));
-      return null;
-    } catch (e) {
-      return e.message;
-    }
+    return saveLabel(this.space, text, PALETTE[this.colorAt]);
+  }
+
+  more(t) {
+    return div().pt(14).child(swatches(t, { on: false, outlined: -1, checked: PALETTE[this.colorAt], pick: j => { this.colorAt = j; } }));
+  }
+
+  // Up and down pick the color, wrapping as the menu does: the one-line field has no use for them.
+  key(e) {
+    if (e.key !== "up" && e.key !== "down") return false;
+    const n = PALETTE.length;
+    this.colorAt = (this.colorAt + (e.key === "down" ? 1 : n - 1)) % n;
+    return true;
   }
 }

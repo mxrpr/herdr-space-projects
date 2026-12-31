@@ -1,5 +1,6 @@
 // The Projects mod's logic, without gpui or herdr, so node can test it (app/model.test.mjs).
-// The stored list: [{ name, color?, spaces: [space id] }], in sidebar order. The labels: { [space id]: text }.
+// The stored list: [{ name, color?, spaces: [space id] }], in sidebar order.
+// The labels: { [space id]: text, or { text, color } for a color other than the default }.
 
 export const PALETTE = ["default", "red", "orange", "yellow", "green", "teal", "blue", "purple", "gray"];
 const THEME = { default: "foreground", red: "ansi1", yellow: "ansi3", green: "ansi2", teal: "ansi6", blue: "ansi4", purple: "ansi5", gray: "muted" };
@@ -72,22 +73,29 @@ export function apply(value, edit) {
 
 const isObject = value => Boolean(value) && typeof value === "object" && !Array.isArray(value);
 
-// A space's label as shown, or null. Labels are hand-editable in shared.json, so nothing in them may break the sidebar.
+// A space's label as shown, { text, color } with an unknown color as "default", or null. Labels are hand-editable
+// in shared.json, so nothing in them may break the sidebar.
 export function labelOf(labels, id) {
-  if (!isObject(labels) || !Object.hasOwn(labels, id) || typeof labels[id] !== "string") return null;
-  return clean(labels[id]).trim() || null;
+  if (!isObject(labels) || !Object.hasOwn(labels, id)) return null;
+  const entry = labels[id];
+  const { text, color } = isObject(entry) ? entry : { text: entry };
+  if (typeof text !== "string") return null;
+  const shown = clean(text).trim();
+  return shown ? { text: shown, color: PALETTE.includes(color) ? color : "default" } : null;
 }
 
-// The stored labels with space `id`'s set to `text`, or removed for "". Entries of closed spaces stay, as their
-// ids do in the list. A value that is there but not an object is refused, so it is never overwritten.
-export function setLabel(labels, id, text) {
+// The stored labels with space `id`'s set to `text` in `color`, or removed for "". The default or an unknown color
+// is saved as the plain text, as labels were before they had colors. Entries of closed spaces stay, as their ids do
+// in the list. A value that is there but not an object is refused, so it is never overwritten.
+export function setLabel(labels, id, text, color = "default") {
   if (labels !== undefined && labels !== null && !isObject(labels))
     throw new Error("The saved labels are not valid (not an object). Labels can't be changed until projects.labels in the app's shared.json is fixed.");
   if (/\p{Cc}/u.test(text)) throw new Error("The label has control characters.");
   if (SEPARATORS.test(text)) throw new Error("The label has bidi controls or line separators.");
   if ([...text].length > MAX_LABEL) throw new Error(`The label is longer than ${MAX_LABEL} characters.`);
   const { [id]: _old, ...rest } = labels ?? {};
-  return text ? { ...rest, [id]: text } : rest;
+  if (!text) return rest;
+  return { ...rest, [id]: color !== "default" && PALETTE.includes(color) ? { text, color } : text };
 }
 
 // Every edit returns a new list and leaves its input alone.

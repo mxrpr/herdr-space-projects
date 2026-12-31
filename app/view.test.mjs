@@ -37,7 +37,7 @@ for (const [name, code] of Object.entries({
     }
     export const agents = () => app.agents, spaces = () => app.spaces, shared = k => app[slot(k)], setShared = (k, v) => { app[slot(k)] = v; },
     run = (...c) => app.runs.push(c), notify = n => app.notes.push(n.body), openOverlay = o => app.opened.push(o), closeOverlay = () => app.closed++,
-    props = () => app.props, layout = () => app.layout, checking = () => app.checking, theme = () => ({ working: "W", blocked: "B" });`,
+    props = () => app.props, layout = () => app.layout, checking = () => app.checking, theme = () => ({ working: "W", blocked: "B", ansi1: "RED", ansi4: "BLUE", border: "BORDER", muted: "MUTED", dim: "DIM", foreground: "FG" });`,
 })) {
   const at = join(dir, "node_modules", name);
   mkdirSync(at, { recursive: true });
@@ -237,20 +237,50 @@ test("a label shows as a chip after the space's name, with its full text as tool
     {}, { w1: "urgent", w3: "free", w2: " " });
   const kids = id => find(view, `space-${id}`).kids[0].kids.map(k => k.calls.id?.[0] ?? k.kids.find(c => typeof c === "string") ?? "");
   assert.deepEqual(kids("w1").slice(-3), ["w1", "label-w1", ""]);
-  assert.deepEqual(find(view, "label-w1").kids, ["urgent"]);
-  assert.deepEqual(find(view, "label-w1").calls.tooltip, ["urgent"]);
+  const chip = id => find(view, `label-${id}`).kids.map(k => [k.calls.id?.[0] ?? null, k.kids.filter(c => typeof c === "string")]);
+  assert.deepEqual(chip("w1"), [[null, ["urgent"]], ["unlabel-w1", []]]);
+  assert.deepEqual(find(view, "label-w1").kids[0].calls.tooltip, ["urgent"]);
+  assert.ok(find(view, "unlabel-w1").calls.flex_none); // the × is never cut
   assert.ok(find(view, "label-w1").calls.max_w);
   // It shrinks, or a long one runs out of a narrow sidebar, but only after the branch; rows without one stay as they were.
   assert.ok(find(view, "label-w1").calls.min_w);
   assert.ok(!find(view, "label-w1").calls.flex_none);
-  const branchShrinks = id => walk(find(view, `space-${id}`)).some(n => n.calls.flex_shrink);
+  const branchShrinks = id => walk(find(view, `space-${id}`)).some(n => n.calls.flex_1);
   assert.deepEqual([branchShrinks("w1"), branchShrinks("w2")], [true, false]);
   assert.equal(find(view, "label-w2"), undefined);
-  assert.deepEqual(find(view, "label-w3").kids, ["free"]); // No project
+  assert.equal(find(view, "unlabel-w2"), undefined);
+  assert.deepEqual(chip("w3")[0], [null, ["free"]]); // No project
   const none = start([], [sp("w1")], {}, { w1: "solo" });
-  assert.deepEqual(find(none, "label-w1").kids, ["solo"]); // no projects at all
+  assert.deepEqual(find(none, "label-w1").kids[0].kids, ["solo"]); // no projects at all
   const broken = start([{ name: "a", spaces: ["w1"] }], [sp("w1")], {}, ["urgent"]);
   assert.equal(find(broken, "label-w1"), undefined);
+  assert.equal(find(broken, "unlabel-w1"), undefined);
+});
+
+test("the × in a chip removes only that label, without selecting or dragging the space", () => {
+  const view = start([{ name: "a", spaces: ["w1", "w2"] }], [sp("w1"), sp("w2")], {}, { w1: "urgent", w2: "later", w9: "closed" });
+  const x = find(view, "unlabel-w1").calls;
+  assert.deepEqual([x.accessibility_label, x.tooltip], [["Remove label"], ["Remove label"]]);
+  let stopped = 0;
+  x["on_mouse_down:left"][1]({}, { ...cx, stop_propagation: () => stopped++ });
+  assert.equal(stopped, 1);
+  assert.equal(x["on_mouse_up:left"], undefined); // a drop on the row still works
+  x.on_click[0]({}, cx);
+  assert.deepEqual(app.labels, { w2: "later", w9: "closed" });
+  assert.deepEqual([app.runs, app.notes, app.list], [[], [], [{ name: "a", spaces: ["w1", "w2"] }]]);
+  assert.equal(find(view, "label-w1"), undefined);
+  assert.ok(find(view, "label-w2"));
+});
+
+test("the × doesn't overwrite labels that turned invalid since they were drawn, and says why", () => {
+  const view = start([], [sp("w1")], {}, { w1: "urgent" });
+  const x = find(view, "unlabel-w1").calls;
+  const bad = ["urgent"];
+  app.labels = bad;
+  x.on_click[0]({}, cx);
+  assert.equal(app.labels, bad);
+  assert.deepEqual(app.labels, ["urgent"]);
+  assert.match(app.notes[0], /not valid.*projects\.labels/);
 });
 
 
@@ -326,4 +356,94 @@ test("icon-only controls have an accessibility label", () => {
   assert.deepEqual(find(view, "projects-new-space").calls.accessibility_label, ["New space"]);
   const menu = start([{ name: "a" }], [], { menu: "project", project: "a" });
   assert.deepEqual(find(menu, "swatch-red").calls.accessibility_label, ["red"]);
+});
+
+const PALETTE = ["default", "red", "orange", "yellow", "green", "teal", "blue", "purple", "gray"];
+// The swatches with the check mark: its inner square then has a child.
+const checked = view => PALETTE.filter(name => find(view, `swatch-${name}`).kids[0].kids.length === 1);
+const keyDown = (view, key) => {
+  let stopped = 0;
+  find(view, "projects-dialog").calls.on_key_down[0]({ key }, { ...cx, stop_propagation: () => stopped++ });
+  return stopped;
+};
+
+test("the label dialog starts with the saved color; a swatch only picks it, Save keeps text and color", () => {
+  const view = dialog({ dialog: "label", space: "w1" }, { w1: { text: "urgent", color: "blue" }, w2: "later" });
+  assert.equal(app.input.text, "urgent");
+  assert.deepEqual(checked(view), ["blue"]);
+  find(view, "swatch-red").calls.on_click[0]({}, cx);
+  assert.deepEqual(checked(view), ["red"]);
+  assert.deepEqual([app.labels.w1, app.closed], [{ text: "urgent", color: "blue" }, 0]); // nothing saved yet
+  save(view, "now");
+  assert.deepEqual(app.labels, { w1: { text: "now", color: "red" }, w2: "later" });
+  const plain = dialog({ dialog: "label", space: "w2" }, { w1: { text: "urgent", color: "blue" }, w2: "later" });
+  assert.deepEqual(checked(plain), ["default"]);
+  find(plain, "swatch-default").calls.on_click[0]({}, cx);
+  save(plain, "later");
+  assert.deepEqual(app.labels, { w1: { text: "urgent", color: "blue" }, w2: "later" }); // the default stays plain text
+  const cancel = dialog({ dialog: "label", space: "w1" }, { w1: "urgent" });
+  find(cancel, "swatch-red").calls.on_click[0]({}, cx);
+  click(cancel, "dialog-cancel");
+  assert.deepEqual([app.labels, app.closed], [{ w1: "urgent" }, 1]);
+});
+
+test("the label dialog is taller than the new project dialog, for its color row", () => {
+  const menu = start([{ name: "a", spaces: ["w1"] }], [sp("w1")], { menu: "space", space: "w1" });
+  click(menu, "projects-item-3"); // Label…
+  click(menu, "projects-item-2"); // New project…
+  assert.deepEqual(app.opened.map(o => [o.props.dialog, o.height]), [["label", 277], ["new", 230]]);
+});
+
+test("up and down in the label dialog move the color and wrap; the new project dialog leaves them alone", () => {
+  const view = dialog({ dialog: "label", space: "w1" }, { w1: { text: "x", color: "purple" } });
+  assert.equal(keyDown(view, "down"), 1);
+  assert.deepEqual(checked(view), ["gray"]);
+  keyDown(view, "down");
+  assert.deepEqual(checked(view), ["default"]);
+  assert.equal(keyDown(view, "up"), 1);
+  assert.deepEqual(checked(view), ["gray"]);
+  assert.equal(keyDown(view, "left"), 0); // left and right stay with the text
+  assert.deepEqual(checked(view), ["gray"]);
+  app.input.handlers.submit({}, cx);
+  assert.deepEqual(app.labels, { w1: { text: "x", color: "gray" } });
+  const fresh = dialog({ dialog: "label", space: "w1" }, undefined);
+  keyDown(fresh, "up");
+  assert.deepEqual(checked(fresh), ["gray"]);
+  const project = dialog({ dialog: "new", space: null });
+  assert.equal(find(project, "swatch-red"), undefined);
+  assert.deepEqual(["up", "down"].map(key => keyDown(project, key)), [0, 0]);
+  assert.equal(keyDown(project, "escape"), 1);
+  assert.equal(app.closed, 1);
+});
+
+test("a colored chip has its text and border in the color, the × stays dim, and the × removes it", () => {
+  const view = start([], [sp("w1"), sp("w2")], {}, { w1: { text: "urgent", color: "red" }, w2: "later" });
+  const colors = id => [find(view, `label-${id}`).calls.text_color[0], find(view, `label-${id}`).calls.border_color[0]];
+  assert.deepEqual([colors("w1"), colors("w2")], [["RED", "RED"], ["MUTED", "BORDER"]]);
+  assert.deepEqual(find(view, "unlabel-w1").calls.text_color, ["DIM"]);
+  assert.deepEqual(find(view, "label-w1").kids[0].calls.tooltip, ["urgent"]);
+  find(view, "unlabel-w1").calls.on_click[0]({}, cx);
+  assert.deepEqual(app.labels, { w2: "later" });
+  app.layout = narrow;
+  assert.deepEqual(find(view, "space-w2").calls.tooltip, ["w2 · later"]);
+});
+
+test("the project menu's swatches still set the color, by mouse and by keys, with the saved one checked", () => {
+  const list = [{ name: "a", color: "blue" }, { name: "b" }];
+  const menu = start(list, [], { menu: "project", project: "a" });
+  assert.deepEqual(checked(menu), ["blue"]);
+  find(menu, "swatch-red").calls.on_click[0]({}, cx);
+  assert.deepEqual(app.list, [{ name: "a", color: "red" }, { name: "b" }]);
+  const keys = start(list, [], { menu: "project", project: "a" });
+  const key = k => find(keys, "projects-menu").calls.on_key_down[0]({ key: k }, cx);
+  key("down"); // the swatches
+  key("right");
+  assert.ok(find(keys, "swatch-default").calls.border_1);
+  assert.equal(find(keys, "swatch-red").calls.border_1, undefined);
+  key("up"); // off the row: no outline
+  assert.equal(find(keys, "swatch-default").calls.border_1, undefined);
+  key("down");
+  key("right");
+  key("enter");
+  assert.deepEqual(app.list, [{ name: "a", color: "red" }, { name: "b" }]);
 });

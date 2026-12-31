@@ -254,7 +254,7 @@ project.
 | Reorder spaces | Drag them; the line shows where the space lands (only among spaces of one machine) |
 | Fold a project | Click its name |
 | Color, reorder or delete a project | Right-click its name |
-| Give a space a label, such as "urgent" | Right-click it and pick "Label…"; up to 20 characters, an empty field removes it. The label shows after the space's name |
+| Give a space a label, such as "urgent" | Right-click it and pick "Label…"; up to 20 characters, an empty field removes it. Pick a color below the field, by mouse or with the up and down keys. The label shows after the space's name; click its × to remove it |
 | Rename or close a space, or use worktrees | Right-click it and pick "Space options…" |
 
 The signs, the color names and the rules for project names are the same as in the terminal version; the app's theme sets
