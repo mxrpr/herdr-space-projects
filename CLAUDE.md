@@ -163,8 +163,9 @@ The app's API is in `~/.config/herdr-app/AGENTS.md` and `herdr.d.ts`.
 
 - **`model.js`**: all logic, with no app imports, so `app/model.test.mjs` can test it with node. Tests stay outside
   `mods/`, as users get that folder.
-- **`menus.js`**: `commit` (the only way to change the list), the menus and the new project dialog. These run in overlay
-  copies of the mod, so they read the list again when they act.
+- **`menus.js`**: `commit` (the only way to change the list), the menus, and the dialogs for a new project and a label,
+  which share `Prompt`. `Label` writes `projects.labels`, the only other value the mod changes. These run in overlay
+  copies of the mod, so they read the stored value again when they act.
 - **`main.js`**: the sidebar. `app/view.test.mjs` tests it and the menus with stubs of the app's modules, which can't find a
   wrong app call, layout or focus.
 - **`app/install.sh`**: installs or updates the mod, from the clone it is in or from GitHub's `main` when run through a pipe.
@@ -177,7 +178,8 @@ the live one: set `HERDR_APP_HOME`, `HC_SESSION`, `XDG_RUNTIME_DIR` (a short pat
 `XDG_CONFIG_HOME` to new places, give `WAYLAND_DISPLAY` as a full path, and unset `HC_TERMINAL_ID`, `HC_TERMINAL_SOCKET` and
 `HC_SCOPE`. Then `herdr-app shot` takes a picture of that window. Try there: select a space; drag one within a project, to
 another project and to "No project"; fold and unfold, also with a list that scrolls; every item of both menus, by mouse
-and by keys; a new project from the button and from a space's menu; the narrow sidebar.
+and by keys; a new project from the button and from a space's menu; a label set, changed and removed, a long one in a
+narrow sidebar; the narrow sidebar.
 
 The mod uses parts of the app's own mods, which an app update can change without an error in `herdr-app check`: the icons of
 `workspace-chrome`, and the menu `sheet-side` opens for `{ menu: "space" }` ("Space options…").

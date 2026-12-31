@@ -1,10 +1,14 @@
-// Saving the list, the space and project menus, and the new project dialog.
+// Saving the list, the space and project menus, and the new project and label dialogs.
 import { div, svg } from "gpui-kit";
 import { h_flex, v_flex, ScrollHandle, InputState, Input } from "gpui-base";
 import { closeOverlay, notify, openOverlay, props, run, setShared, shared, spaces } from "herdr";
-import { PALETTE, addProject, apply, clean, colorOf, moveSpace, moves, readList, removeProject, setColor, shiftProject, targetOrder } from "./model.js";
+import {
+  PALETTE, addProject, apply, clean, colorOf, labelOf, moveSpace, moves, readList, removeProject, setColor, setLabel, shiftProject, targetOrder,
+} from "./model.js";
 
 export const KEY = "projects.list";
+// Labels are a value of their own: they need no project, and an invalid list doesn't block them.
+export const LABELS = "projects.labels";
 export const icon = (name, size) => svg(`mods/workspace-chrome/${name}.svg`).size(size).flex_none();
 
 // Applies `edit` to the list as stored now (an overlay copy may be older than the sidebar),
@@ -34,8 +38,8 @@ export function warn(error) {
 const menuHeight = (rows, extra) => Math.min(12 + 31 * rows + extra, 340);
 
 export function openSpaceMenu(space, projects) {
-  // An invalid list leaves one item, under its error: up to 8 lines of 12 px text, 20 px each, and 10 px padding.
-  const height = readList(shared(KEY)).error ? menuHeight(1, 9 + 170) : menuHeight(projects + 3, 24 + 9);
+  // An invalid list leaves two items, under its error: up to 8 lines of 12 px text, 20 px each, and 10 px padding.
+  const height = readList(shared(KEY)).error ? menuHeight(2, 9 + 170) : menuHeight(projects + 4, 24 + 9);
   openOverlay({ mod: "projects", kind: "popup", width: 216, height, props: { menu: "space", space } });
 }
 
@@ -46,6 +50,10 @@ export function openProjectMenu(project, index, count) {
 
 export function openNewProject(space) {
   openOverlay({ mod: "projects", kind: "dialog", width: 380, height: 230, props: { dialog: "new", space } });
+}
+
+function openLabel(space) {
+  openOverlay({ mod: "projects", kind: "dialog", width: 380, height: 230, props: { dialog: "label", space } });
 }
 
 export class Menu {
@@ -68,20 +76,22 @@ export class Menu {
     warn(commit(edit, options));
   }
 
-  // With no list (it is invalid) only the space options, which don't edit it.
+  // With no list (it is invalid) only the label and the space options, which don't edit it.
   spaceItems(list) {
     const id = this.options.space;
-    const options = { label: "Space options…", icon: "settings", separated: true, action: () => {
+    const label = { label: "Label…", icon: "square-pen", separated: true, action: () => { this.close(); openLabel(id); } };
+    const options = { label: "Space options…", icon: "settings", action: () => {
       this.close();
       openOverlay({ mod: "sheet-side", kind: "popup", width: 216, height: 260, props: { menu: "space", space: id } });
     } };
-    if (!list) return [options];
+    if (!list) return [label, options];
     const current = list.find(p => (p.spaces ?? []).includes(id))?.name ?? null;
     return [
       ...list.map(p => ({ label: clean(p.name), dot: p.color ?? "default", checked: p.name === current,
         action: () => this.act(l => moveSpace(l, id, p.name)) })),
       { label: "No project", checked: current === null, action: () => this.act(l => moveSpace(l, id, null)) },
       { label: "New project…", icon: "folder-plus", action: () => { this.close(); openNewProject(id); } },
+      label,
       options,
     ];
   }
@@ -175,12 +185,13 @@ export class Menu {
   }
 }
 
-// The new project dialog, after the shipped prompt. A refused name stays, with the reason under it.
-export class NewProject {
-  constructor(options, cx) {
-    this.space = options.space ?? null;
+// A one-field dialog, after the shipped prompt. `save(text)` gets the trimmed text and returns why it was
+// refused, or null; a refused text stays, with the reason under it.
+class Prompt {
+  constructor(cx, { title, caption, button, value }) {
+    Object.assign(this, { title, caption, button });
     this.error = null;
-    this.input = InputState.new({ value: "" });
+    this.input = InputState.new({ value });
     this.input.on("change", (_e, cx) => { this.error = null; cx.notify(); });
     this.input.on("submit", (_e, cx) => { this.submit(); cx?.notify(); });
     this.inputFocused = true;
@@ -191,12 +202,7 @@ export class NewProject {
   }
 
   submit() {
-    const name = this.input.value().trim();
-    const space = this.space;
-    this.error = commit(list => {
-      const next = addProject(list, name);
-      return space ? moveSpace(next, space, name) : next;
-    }, { reorder: Boolean(space) });
+    this.error = this.save(this.input.value().trim());
     if (!this.error) closeOverlay(props().overlay);
   }
 
@@ -205,21 +211,54 @@ export class NewProject {
       .border_1().border_color(primary ? t.solid : t.input).bg(primary ? t.solid : t.raised)
       .text_color(primary ? t.solid_foreground : t.foreground).text_size(12.5).font_medium().cursor_pointer()
       .hover(s => s.opacity(0.88)).on_click(action).child(text);
-    return v_flex().id("projects-new").track_focus(this.handle)
+    return v_flex().id("projects-dialog").track_focus(this.handle)
       .on_key_down((e, cx) => {
         if (e.key !== "escape") return;
         closeOverlay(props().overlay);
         cx.stop_propagation();
       })
       .w_full().min_h(0).p(18).bg(t.popover).text_color(t.foreground)
-      .child(h_flex().items_center().child(div().flex_1().text_size(15).font_semibold().child("New project"))
+      .child(h_flex().items_center().child(div().flex_1().text_size(15).font_semibold().child(this.title))
         .child(div().text_size(11).text_color(t.dim).child("Esc")))
-      .child(div().pt(16).pb(7).text_size(11.5).text_color(t.dim).child("Name"))
+      .child(div().pt(16).pb(7).text_size(11.5).text_color(t.dim).child(this.caption))
       .child(Input.new(this.input).h(36).px(10).rounded(9).border_1().border_color(this.inputFocused ? t.accent : t.input)
         .bg(t.background).text_size(12.8).text_color(t.foreground))
       .when(Boolean(this.error), el => el.child(div().pt(6).text_size(11.5).text_color(t.blocked).child(this.error)))
       .child(h_flex().pt(20).gap(8).justify_end()
-        .child(button("pn-cancel", "Cancel", false, () => closeOverlay(props().overlay)))
-        .child(button("pn-create", "Create", true, (_e, cx) => { this.submit(); cx.notify(); })));
+        .child(button("dialog-cancel", "Cancel", false, () => closeOverlay(props().overlay)))
+        .child(button("dialog-save", this.button, true, (_e, cx) => { this.submit(); cx.notify(); })));
+  }
+}
+
+export class NewProject extends Prompt {
+  constructor(options, cx) {
+    super(cx, { title: "New project", caption: "Name", button: "Create", value: "" });
+    this.space = options.space ?? null;
+  }
+
+  save(name) {
+    const space = this.space;
+    return commit(list => {
+      const next = addProject(list, name);
+      return space ? moveSpace(next, space, name) : next;
+    }, { reorder: Boolean(space) });
+  }
+}
+
+// A space's label. It reads the labels again when it saves, as `commit` does the list.
+export class Label extends Prompt {
+  constructor(options, cx) {
+    super(cx, { title: "Label", caption: "Up to 20 characters; empty removes the label", button: "Save",
+      value: labelOf(shared(LABELS), options.space) ?? "" });
+    this.space = options.space;
+  }
+
+  save(text) {
+    try {
+      setShared(LABELS, setLabel(shared(LABELS), this.space, text));
+      return null;
+    } catch (e) {
+      return e.message;
+    }
   }
 }

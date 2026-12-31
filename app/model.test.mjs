@@ -2,8 +2,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  PALETTE, addProject, apply, checkName, checkNewName, clean, colorOf, group, moveSpace, moves, projectStatus, readFolded,
-  readList, removeProject, setColor, shiftProject, spaceStatus, tail, targetOrder,
+  PALETTE, addProject, apply, checkName, checkNewName, clean, colorOf, group, labelOf, moveSpace, moves, projectStatus, readFolded,
+  readList, removeProject, setColor, setLabel, shiftProject, spaceStatus, tail, targetOrder,
 } from "./mods/projects/model.js";
 
 const sp = (id, machine = null, more = {}) => ({ id, name: id, machine, branch: null, ...more });
@@ -239,4 +239,36 @@ test("readFolded keeps names and null, and survives bad text", () => {
   assert.deepEqual([...readFolded("{")], []);
   assert.deepEqual([...readFolded('{"a": 1}')], []);
   assert.deepEqual([...readFolded(null)], []);
+});
+
+test("labelOf shows a space's label cleaned, and null for none or anything hand-edited wrong", () => {
+  const labels = { w1: "urgent", w2: "a\u202eb\u2028", w3: " \u3000", w4: 7, w5: "" };
+  assert.equal(labelOf(labels, "w1"), "urgent");
+  assert.equal(labelOf(labels, "w2"), "ab");
+  for (const id of ["w3", "w4", "w5", "w9", "constructor", "toString"]) assert.equal(labelOf(labels, id), null, id);
+  for (const bad of [undefined, null, "w1", ["urgent"], 3]) assert.equal(labelOf(bad, "w1"), null, JSON.stringify(bad));
+  assert.equal(labelOf(["urgent"], "0"), null);
+  assert.equal(labelOf(Object.create({ w1: "inherited" }), "w1"), null); // only its own entries
+});
+
+test("setLabel sets, changes and removes one label, keeps the others and leaves its input alone", () => {
+  const labels = Object.freeze({ w1: "urgent", w2: "later" });
+  assert.deepEqual(setLabel(labels, "w3", "new"), { w1: "urgent", w2: "later", w3: "new" });
+  assert.deepEqual(setLabel(labels, "w1", "now"), { w1: "now", w2: "later" });
+  assert.deepEqual(setLabel(labels, "w1", ""), { w2: "later" });
+  assert.deepEqual(setLabel(labels, "w9", ""), { w1: "urgent", w2: "later" });
+  assert.deepEqual(labels, { w1: "urgent", w2: "later" });
+  assert.deepEqual(setLabel(undefined, "w1", "a"), { w1: "a" });
+  assert.deepEqual(setLabel(null, "w1", "a"), { w1: "a" });
+});
+
+test("setLabel refuses hidden characters, more than 20 code points and a stored value that isn't an object", () => {
+  assert.deepEqual(setLabel({}, "w1", "👍".repeat(20)), { w1: "👍".repeat(20) }); // code points, not UTF-16 units
+  assert.throws(() => setLabel({}, "w1", "é".repeat(21)), { message: "The label is longer than 20 characters." });
+  assert.throws(() => setLabel({}, "w1", "a\tb"), { message: "The label has control characters." });
+  assert.throws(() => setLabel({}, "w1", "a\u0085b"), { message: "The label has control characters." });
+  for (const hidden of ["\u202e", "\u2066", "\u2028", "\u2029"])
+    assert.throws(() => setLabel({}, "w1", `a${hidden}b`), { message: "The label has bidi controls or line separators." });
+  for (const bad of [[], ["a"], "x", 3, false])
+    assert.throws(() => setLabel(bad, "w1", "a"), /not valid.*projects\.labels in the app's shared\.json/, JSON.stringify(bad));
 });

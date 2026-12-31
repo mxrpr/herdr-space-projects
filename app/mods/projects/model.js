@@ -1,11 +1,13 @@
 // The Projects mod's logic, without gpui or herdr, so node can test it (app/model.test.mjs).
-// The stored list: [{ name, color?, spaces: [space id] }], in sidebar order.
+// The stored list: [{ name, color?, spaces: [space id] }], in sidebar order. The labels: { [space id]: text }.
 
 export const PALETTE = ["default", "red", "orange", "yellow", "green", "teal", "blue", "purple", "gray"];
 const THEME = { default: "foreground", red: "ansi1", yellow: "ansi3", green: "ansi2", teal: "ansi6", blue: "ansi4", purple: "ansi5", gray: "muted" };
 // No theme color is orange: one hue dark enough for light themes and bright enough for dark ones.
 const ORANGE = "#d9772b";
 const MAX_NAME = 80;
+const MAX_LABEL = 20;
+const SEPARATORS = /[\p{Bidi_Control}\p{Zl}\p{Zp}]/u;
 
 // A project's color as a theme color; an unknown name is the default.
 export function colorOf(t, name) {
@@ -31,7 +33,7 @@ export function clean(text) {
 export function checkNewName(name, list) {
   const error = checkName(name);
   if (error) return error;
-  if (/[\p{Bidi_Control}\p{Zl}\p{Zp}]/u.test(name)) return "The name has bidi controls or line separators.";
+  if (SEPARATORS.test(name)) return "The name has bidi controls or line separators.";
   if (list.some(p => p.name === name)) return `A project named "${name}" already exists.`;
   return null;
 }
@@ -66,6 +68,26 @@ export function apply(value, edit) {
   } catch (e) {
     return { error: e.message };
   }
+}
+
+const isObject = value => Boolean(value) && typeof value === "object" && !Array.isArray(value);
+
+// A space's label as shown, or null. Labels are hand-editable in shared.json, so nothing in them may break the sidebar.
+export function labelOf(labels, id) {
+  if (!isObject(labels) || !Object.hasOwn(labels, id) || typeof labels[id] !== "string") return null;
+  return clean(labels[id]).trim() || null;
+}
+
+// The stored labels with space `id`'s set to `text`, or removed for "". Entries of closed spaces stay, as their
+// ids do in the list. A value that is there but not an object is refused, so it is never overwritten.
+export function setLabel(labels, id, text) {
+  if (labels !== undefined && labels !== null && !isObject(labels))
+    throw new Error("The saved labels are not valid (not an object). Labels can't be changed until projects.labels in the app's shared.json is fixed.");
+  if (/\p{Cc}/u.test(text)) throw new Error("The label has control characters.");
+  if (SEPARATORS.test(text)) throw new Error("The label has bidi controls or line separators.");
+  if ([...text].length > MAX_LABEL) throw new Error(`The label is longer than ${MAX_LABEL} characters.`);
+  const { [id]: _old, ...rest } = labels ?? {};
+  return text ? { ...rest, [id]: text } : rest;
 }
 
 // Every edit returns a new list and leaves its input alone.

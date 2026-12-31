@@ -231,8 +231,8 @@ A mod runs with all your rights, as any program you start. To read the code firs
   don't show in it. To get them, switch to `main` with `ctrl+shift+l`, delete `~/.config/herdr-app/layouts/projects.json`
   and run the command again. This drops the changes you made to that copy.
 - **Remove**: press `ctrl+shift+l` until the `main` layout shows, then delete `~/.config/herdr-app/layouts/projects.json`
-  and `~/.config/herdr-app/mods/projects`. Your project list stays in `~/.config/herdr-app/shared.json`, under
-  `projects.list`, so it is back if you install the mod again.
+  and `~/.config/herdr-app/mods/projects`. Your project list and labels stay in `~/.config/herdr-app/shared.json`, under
+  `projects.list` and `projects.labels`, so they are back if you install the mod again.
 
 ### Use the mod
 
@@ -254,12 +254,14 @@ project.
 | Reorder spaces | Drag them; the line shows where the space lands (only among spaces of one machine) |
 | Fold a project | Click its name |
 | Color, reorder or delete a project | Right-click its name |
+| Give a space a label, such as "urgent" | Right-click it and pick "Label…"; up to 20 characters, an empty field removes it. The label shows after the space's name |
 | Rename or close a space, or use worktrees | Right-click it and pick "Space options…" |
 
 The signs, the color names and the rules for project names are the same as in the terminal version; the app's theme sets
 the exact colors. The menus also take the arrow keys, `enter` and `esc`.
 
-If you make the sidebar narrow, it shows one letter per space, in the color of its project; point at it to see the names.
+If you make the sidebar narrow, it shows one letter per space, in the color of its project; point at it to see the names
+and the label.
 There you can select a space or right-click it, but not drag or fold, and no signs show.
 
 ### What is different
@@ -267,6 +269,8 @@ There you can select a space or right-click it, but not drag or fold, and no sig
 - The project list is separate: projects made in one version don't show in the other. The app saves its list under
   `projects.list` in `~/.config/herdr-app/shared.json`.
 - There is no popup and no command line.
+- Labels exist only in the app. It saves them under `projects.labels` in `~/.config/herdr-app/shared.json`, apart from the
+  project list, so a label stays when its space changes project or the project is deleted.
 - The app's own keys, such as `alt-1` to `alt-9` for a space, follow the app's order, which can differ from the sidebar.
   The mod matches the two only when you change something in it, and the app always keeps the spaces of one machine
   together. So with spaces on several machines, or after a change made outside the mod, a key can go to another space

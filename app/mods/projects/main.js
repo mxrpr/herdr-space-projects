@@ -1,10 +1,10 @@
 // Projects: spaces grouped into named projects in the sidebar, the desktop port of the
-// herdr-projects plugin. The list is shared("projects.list"); see model.js.
+// herdr-projects plugin. The list is shared("projects.list"), the labels shared("projects.labels"); see model.js.
 import { View, div } from "gpui-kit";
 import { h_flex, v_flex, ScrollHandle } from "gpui-base";
 import { agents, checking, layout, props, run, shared, spaces, theme } from "herdr";
-import { SIGNS, clean, colorOf, group, moveSpace, projectStatus, readFolded, readList, spaceStatus, tail } from "./model.js";
-import { KEY, Menu, NewProject, commit, icon, openNewProject, openProjectMenu, openSpaceMenu, warn } from "./menus.js";
+import { SIGNS, clean, colorOf, group, labelOf, moveSpace, projectStatus, readFolded, readList, spaceStatus, tail } from "./model.js";
+import { KEY, LABELS, Label, Menu, NewProject, commit, icon, openNewProject, openProjectMenu, openSpaceMenu, warn } from "./menus.js";
 
 const FOLDED = "projects.folded";
 const RAIL_CELL = 32;
@@ -27,7 +27,7 @@ export default class Projects extends View {
   init(_props, cx) {
     const options = props();
     if (options?.menu) { this.menu = new Menu(options, cx); return; }
-    if (options?.dialog) { this.dialog = new NewProject(options, cx); return; }
+    if (options?.dialog) { this.dialog = options.dialog === "label" ? new Label(options, cx) : new NewProject(options, cx); return; }
     this.folded = readFolded(localStorage.getItem(FOLDED));
     this.scroll = ScrollHandle.new();
     this.pressed = null; // the space being dragged
@@ -119,10 +119,11 @@ export default class Projects extends View {
       .child(line().top(14).w(width).h(1));
   }
 
-  // One space under its project: its tree line, sign, name and branch. `project` is undefined with no projects at all.
+  // One space under its project: its tree line, sign, name, label and branch. `project` is undefined with no projects at all.
   space(t, s, last, project, flat, ag) {
     const status = spaceStatus(s.id, ag); // with none, the tree line runs on to the name
     const text = tail(s);
+    const label = labelOf(this.labels, s.id);
     const at = flat.indexOf(s);
     const from = flat.findIndex(f => f.id === this.pressed);
     const over = this.pressed !== null && this.pressed !== s.id && this.over?.space === s.id;
@@ -153,7 +154,11 @@ export default class Projects extends View {
         .when(Boolean(status) || project === undefined, el => el.child(h_flex().w(10).flex_none().justify_center()
           .when(Boolean(status), slot => slot.text_color(t[status]).child(SIGNS[status]))))
         .child(div().flex_initial().min_w(48).truncate().text_color(s.active ? t.foreground : t.muted).child(clean(s.name)))
+        // The branch on the right gives way first, then the label and the name.
+        .when(Boolean(label), el => el.child(div().id(`label-${s.id}`).flex_initial().min_w(24).max_w(80).truncate().px(5).rounded(5)
+          .border_1().border_color(t.border).text_size(11).text_color(t.muted).tooltip(label).child(label)))
         .child(h_flex().flex_auto().min_w(0).justify_end().text_size(11.5).text_color(t.dim)
+          .when(Boolean(label), el => el.flex_shrink(1000))
           .when(Boolean(text), el => el.child(div().min_w(0).max_w(110).truncate().tooltip(text).child(text)))));
   }
 
@@ -182,7 +187,7 @@ export default class Projects extends View {
     for (const g of groups) for (const s of g.spaces) {
       if (s.active) this.activeAt = out.length;
       const name = list.length ? `${g.project?.name ?? "No project"} / ${s.name}` : s.name;
-      const where = clean(s.machine ? `${name} · ${s.machine}` : name);
+      const where = clean([name, labelOf(this.labels, s.id), s.machine].filter(Boolean).join(" · "));
       out.push(h_flex().flex_none().justify_center().child(h_flex().id(`space-${s.id}`).w(RAIL_CELL).h(26).rounded(6)
         .justify_center().items_center()
         .when(s.active, el => el.bg(t.selected))
@@ -210,6 +215,7 @@ export default class Projects extends View {
     if (value !== undefined && list) this.pruneFolded(list);
     const projects = list ?? [];
     this.projectCount = projects.length;
+    this.labels = shared(LABELS);
     const sp = spaces();
     const groups = group(projects, sp);
     const narrow = narrowWidth();
